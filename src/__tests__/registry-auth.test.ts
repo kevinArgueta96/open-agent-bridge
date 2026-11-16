@@ -147,6 +147,73 @@ describe("registry token", () => {
     }
   });
 
+  it("lets an A2A client message a session and poll for its reply", async () => {
+    const port = await start("s3cret");
+    const base = `http://127.0.0.1:${port}`;
+    const auth = { Authorization: "Bearer s3cret", "Content-Type": "application/json" };
+    const post = (path: string, body: unknown, headers: Record<string, string> = auth) =>
+      fetch(`${base}${path}`, { method: "POST", headers, body: JSON.stringify(body) });
+    const rpc = async (method: string, params: unknown, agentId = "client-desktop") =>
+      (await (await post(`/a2a/${agentId}`, { jsonrpc: "2.0", id: 1, method, params })).json()) as {
+        result?: { kind: string; id: string; contextId: string; status: { state: string; message?: { parts: Array<{ text: string }> } } };
+        error?: { code: number };
+      };
+
+    await post("/agents", {
+      agentId: "client-desktop",
+      name: "app",
+      projectPath: "/home/dev/app",
+      projectName: "app",
+      entryType: "client",
+      identity: "team",
+      host: "desktop",
+      card: { name: "app", skills: [] },
+      clientInfo: { clientName: "claude-code", clientVersion: "1" },
+    });
+
+    // The card is behind the token like everything else, and points back at the hub.
+    expect((await fetch(`${base}/a2a/client-desktop/.well-known/agent-card.json`)).status).toBe(401);
+    const card = (await (await fetch(`${base}/a2a/client-desktop/.well-known/agent-card.json`, { headers: auth })).json()) as {
+      name: string;
+      url: string;
+      protocolVersion: string;
+      securitySchemes?: unknown;
+    };
+    expect(card).toMatchObject({ name: "app@desktop", url: `${base}/a2a/client-desktop`, protocolVersion: "0.3.0" });
+    expect(card.securitySchemes).toBeDefined();
+
+    const sent = await rpc("message/send", { message: { role: "user", parts: [{ kind: "text", text: "What time is it?" }] } });
+    expect(sent.result).toMatchObject({ kind: "task", status: { state: "submitted" } });
+    const taskId = sent.result?.id as string;
+
+    // What the session receives is an ordinary channel message in its namespace.
+    const conversation = (await (await fetch(`${base}/channel/conversations/${sent.result?.contextId}`, { headers: auth })).json()) as {
+      messages: Array<{ toAgentId: string; identity: string; expectsResponse: boolean }>;
+    };
+    expect(conversation.messages[0]).toMatchObject({ toAgentId: "client-desktop", identity: "team", expectsResponse: true });
+
+    // The session answers with its usual reply: a channel message with replyTo.
+    await post("/channel/messages", {
+      conversationId: sent.result?.contextId,
+      replyTo: taskId,
+      fromAgentId: "client-desktop",
+      toAgentId: "a2a-gateway",
+      kind: "chat",
+      content: "It is 18:50.",
+    });
+    const done = await rpc("tasks/get", { id: taskId });
+    expect(done.result?.status.state).toBe("completed");
+    expect(done.result?.status.message?.parts[0]?.text).toBe("It is 18:50.");
+
+    // Errors: unknown session, another session's task, a non-gateway message, no text, unknown method.
+    expect((await rpc("message/send", { message: { parts: [{ kind: "text", text: "hi" }] } }, "nobody")).error?.code).toBe(-32602);
+    expect((await rpc("tasks/get", { id: taskId }, "someone-else")).error?.code).toBe(-32000);
+    const replyId = ((await (await fetch(`${base}/channel/conversations/${sent.result?.contextId}`, { headers: auth })).json()) as { messages: Array<{ messageId: string }> }).messages[1]?.messageId;
+    expect((await rpc("tasks/get", { id: replyId })).error?.code).toBe(-32000);
+    expect((await rpc("message/send", { message: { parts: [] } })).error?.code).toBe(-32602);
+    expect((await rpc("message/stream", {})).error?.code).toBe(-32601);
+  });
+
   it("refuses a non-loopback bind without a token", () => {
     expect(() => new RegistryServer(4996, { host: "0.0.0.0" })).toThrow(/without a token/);
     expect(() => new RegistryServer(4996, { host: "0.0.0.0", token: "s3cret" })).not.toThrow();

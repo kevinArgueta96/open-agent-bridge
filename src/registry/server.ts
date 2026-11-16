@@ -8,6 +8,7 @@ import { WebSocketServer, WebSocket } from "ws";
 import { AgentStore } from "./store.js";
 import { RegistryEventBus } from "./events.js";
 import { ChannelStore } from "./channel-store.js";
+import { mountA2aGateway } from "./a2a-gateway.js";
 import type { RegistryEvent } from "./events.js";
 import { sameMachine } from "../types/messages.js";
 import type {
@@ -50,6 +51,8 @@ export interface RegistryServerOptions {
   /** Shared secret every HTTP request and WebSocket upgrade must present as
    *  `Authorization: Bearer <token>`. Unset = open, loopback-only registry. */
   token?: string;
+  /** Base URL other machines reach this registry at (A2A agent cards). */
+  publicUrl?: string;
 }
 
 const sha256 = (value: string) => createHash("sha256").update(value).digest();
@@ -79,6 +82,14 @@ export class RegistryServer {
       throw new Error(`Refusing to bind the registry to ${this.host} without a token. Set AGENT_BRIDGE_TOKEN or pass --token-file.`);
     }
     this.setupRoutes();
+    mountA2aGateway(this.app, {
+      getAgent: (agentId) => this.store.get(agentId),
+      getMessage: (messageId) => this.channelStore.getMessage(messageId),
+      getConversation: (conversationId) => this.channelStore.getConversation(conversationId),
+      accept: (body) => this.acceptChannelMessage(body).message,
+      publicUrl: options.publicUrl?.replace(/\/+$/, ""),
+      tokenRequired: this.tokenDigest !== null,
+    });
   }
 
   /** True when no token is configured, or the header carries the right one.
@@ -331,58 +342,7 @@ export class RegistryServer {
         return;
       }
 
-      const revived = body.conversationId
-        ? this.channelStore.reviveConversation(body.conversationId)
-        : false;
-      const { message, created } = this.channelStore.createMessage({
-        conversationId: body.conversationId,
-        messageId: body.messageId,
-        replyTo: body.replyTo,
-        fromAgentId: body.fromAgentId,
-        fromAgentName: body.fromAgentName,
-        toAgentId: body.toAgentId,
-        taskId: body.taskId,
-        kind: body.kind,
-        content: body.content,
-        meta: body.meta,
-        createdAt: body.createdAt,
-        expiresAt: body.expiresAt,
-        attemptCount: body.attemptCount,
-        requiresAck: body.requiresAck,
-        expectsResponse: body.expectsResponse,
-        identity: body.identity,
-      });
-
-      // Idempotency: if a duplicate `messageId` was posted, suppress all broadcasts.
-      // The 200 response below still echoes the canonical persisted message so the
-      // caller can treat the retry as success.
-      if (created) {
-        // Send revive BEFORE the message so receiving clients clear deletedConversationIds
-        // before trackMessage() runs — otherwise the message would be silently dropped.
-        if (revived) {
-          this.eventBus.broadcast({
-            type: "channel.conversation.revived",
-            timestamp: new Date().toISOString(),
-            data: { conversationId: message.conversationId },
-          });
-        }
-
-        this.eventBus.broadcast({
-          type: "channel.message",
-          timestamp: new Date().toISOString(),
-          data: message,
-        });
-
-        // Targeted delivery via sendToAgent (auto-evicts dead WS).
-        if (message.toAgentId) {
-          this.sendToAgent(message.toAgentId, {
-            type: "channel.message",
-            timestamp: new Date().toISOString(),
-            data: message,
-          });
-        }
-      }
-
+      const { message, created } = this.acceptChannelMessage(body);
       res.status(created ? 201 : 200).json({ ...message, deduplicated: !created });
     });
 
@@ -525,6 +485,65 @@ export class RegistryServer {
         res.json({ ok: true, delivered: false, via: "event-only" });
       }
     });
+  }
+
+  /** Store a channel message and deliver it to its recipient. Shared by the
+   *  REST route and the A2A gateway so both get the same idempotency, revive
+   *  and targeted-delivery behaviour. */
+  private acceptChannelMessage(body: Partial<ChannelMessage>): { message: ChannelMessage; created: boolean } {
+    const revived = body.conversationId
+      ? this.channelStore.reviveConversation(body.conversationId)
+      : false;
+    const { message, created } = this.channelStore.createMessage({
+      conversationId: body.conversationId,
+      messageId: body.messageId,
+      replyTo: body.replyTo,
+      fromAgentId: body.fromAgentId as string,
+      fromAgentName: body.fromAgentName,
+      toAgentId: body.toAgentId,
+      taskId: body.taskId,
+      kind: body.kind as ChannelMessage["kind"],
+      content: body.content as string,
+      meta: body.meta,
+      createdAt: body.createdAt,
+      expiresAt: body.expiresAt,
+      attemptCount: body.attemptCount,
+      requiresAck: body.requiresAck,
+      expectsResponse: body.expectsResponse,
+      identity: body.identity,
+    });
+
+    // Idempotency: if a duplicate `messageId` was posted, suppress all broadcasts.
+    // The 200 response below still echoes the canonical persisted message so the
+    // caller can treat the retry as success.
+    if (created) {
+      // Send revive BEFORE the message so receiving clients clear deletedConversationIds
+      // before trackMessage() runs — otherwise the message would be silently dropped.
+      if (revived) {
+        this.eventBus.broadcast({
+          type: "channel.conversation.revived",
+          timestamp: new Date().toISOString(),
+          data: { conversationId: message.conversationId },
+        });
+      }
+
+      this.eventBus.broadcast({
+        type: "channel.message",
+        timestamp: new Date().toISOString(),
+        data: message,
+      });
+
+      // Targeted delivery via sendToAgent (auto-evicts dead WS).
+      if (message.toAgentId) {
+        this.sendToAgent(message.toAgentId, {
+          type: "channel.message",
+          timestamp: new Date().toISOString(),
+          data: message,
+        });
+      }
+    }
+
+    return { message, created };
   }
 
   async start(): Promise<void> {

@@ -17,6 +17,7 @@ export function registerRegistryCommand(program: Command): void {
     .option("-p, --port <number>", "Port (default: 4999)", parseInt)
     .option("-d, --daemon", "Run detached in the background and return immediately")
     .option("--host <address>", "Address to bind (default: localhost). Any other address requires a token")
+    .option("--public-url <url>", "URL other machines reach this registry at (used in A2A agent cards)")
     .option("--token-file <path>", "File holding the shared token clients must present (or set AGENT_BRIDGE_TOKEN)")
     .action(async (options) => {
       const port = options.port ?? DEFAULT_REGISTRY_PORT;
@@ -25,7 +26,7 @@ export function registerRegistryCommand(program: Command): void {
 
       if (options.daemon) {
         // $AGENT_BRIDGE_TOKEN reaches the daemon through its inherited env.
-        const extraArgs = [...(host ? ["--host", host] : []), ...(options.tokenFile ? ["--token-file", resolve(options.tokenFile)] : [])];
+        const extraArgs = [...(host ? ["--host", host] : []), ...(options.publicUrl ? ["--public-url", options.publicUrl] : []), ...(options.tokenFile ? ["--token-file", resolve(options.tokenFile)] : [])];
         const { alreadyRunning, pid } = await startDaemon({ port, extraArgs });
         if (alreadyRunning) {
           console.log(chalk.green("✓") + ` Registry already running on http://localhost:${port}`);
@@ -35,7 +36,7 @@ export function registerRegistryCommand(program: Command): void {
         return;
       }
 
-      const server = new RegistryServer(port, { host, token });
+      const server = new RegistryServer(port, { host, token, publicUrl: options.publicUrl });
       await server.start();
       console.log(chalk.green("✓") + ` Registry running on http://${host ?? "localhost"}:${port}` + (token ? chalk.dim(" (token required)") : ""));
       const stop = async () => { await server.stop(); process.exit(0); };
