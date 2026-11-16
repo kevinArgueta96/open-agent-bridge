@@ -45,6 +45,7 @@ const HOST_INBOX_CLIENTS = new Set(["opencode", "pi"]);
 import { selectConversationsToClear } from "./clear-scope.js";
 import { RegistryServer } from "../registry/server.js";
 import type { RegistryEntry, AgentMessage, ChannelMessage, AgentRegistration } from "../types/messages.js";
+import { defaultRegistryUrl, isLoopbackUrl } from "../client/remote-config.js";
 
 export interface McpAdapterOptions {
   registryUrl?: string;
@@ -405,7 +406,7 @@ export class McpAgentBridge {
 
   constructor(options: McpAdapterOptions = {}) {
     this.options = {
-      registryUrl: "http://localhost:4999",
+      registryUrl: defaultRegistryUrl(),
       auto: true,
       projectPath: process.cwd(),
       identity: "global",
@@ -945,6 +946,13 @@ export class McpAgentBridge {
         return;
       }
 
+      if (!isLoopbackUrl(this.options.registryUrl)) {
+        // Never stand in for a remote hub with a private local registry: the
+        // session would look connected while talking to nobody.
+        console.error(`[MCP] Remote registry not reachable: ${this.options.registryUrl}. Check the network, or run: oab remote show`);
+        return;
+      }
+
       // Auto-start embedded registry
       console.error("[MCP] No registry found — starting embedded registry on :4999");
       this.embeddedRegistry = new RegistryServer();
@@ -1240,7 +1248,7 @@ export class McpAgentBridge {
           return { content: [{ type: "text" as const, text: formatAgentsSummary(agents) }] };
         } catch {
           return {
-            content: [{ type: "text" as const, text: "Registry not reachable at localhost:4999." }],
+            content: [{ type: "text" as const, text: `Registry not reachable at ${this.options.registryUrl}.` }],
             isError: true,
           };
         }

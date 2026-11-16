@@ -12,6 +12,7 @@ import {
   isPidAlive,
   DEFAULT_REGISTRY_PORT,
 } from "../lib/runtime.js";
+import { defaultRegistryUrl } from "../../client/remote-config.js";
 
 export function registerUpCommand(program: Command): void {
   program
@@ -53,7 +54,7 @@ export function registerUpCommand(program: Command): void {
   program
     .command("status")
     .description("Show registry health, connected agents, and .mcp.json presence")
-    .option("--registry-url <url>", "Registry URL", `http://localhost:${DEFAULT_REGISTRY_PORT}`)
+    .option("--registry-url <url>", "Registry URL", defaultRegistryUrl())
     .action(async (options) => {
       const client = new RegistryClient(options.registryUrl);
       const up = await client.isAvailable();

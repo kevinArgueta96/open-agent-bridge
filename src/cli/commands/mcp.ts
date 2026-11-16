@@ -10,6 +10,7 @@ import {
   defaultMcpMode,
   type McpConfigMode,
 } from "../lib/mcp-config.js";
+import { defaultRegistryUrl } from "../../client/remote-config.js";
 
 export function registerMcpCommand(program: Command): void {
   const mcp = program.command("mcp").description("MCP adapter — connect open-agent-bridge to Claude Code, Codex, or Antigravity CLI");
@@ -21,7 +22,7 @@ export function registerMcpCommand(program: Command): void {
       "Start MCP adapter in stdio mode (used by Claude Code and other MCP clients). " +
       "Auto-starts an embedded registry and local agent if none are running."
     )
-    .option("--registry-url <url>", "Registry URL", "http://localhost:4999")
+    .option("--registry-url <url>", "Registry URL", defaultRegistryUrl())
     .option("--project <path>", "Project path for client registration (default: cwd)")
     .option("--identity <id>", "Channel namespace — only sessions sharing it see each other (default: global)")
     .option("--no-auto", "Disable auto-start of registry (require manual setup)")
@@ -40,7 +41,7 @@ export function registerMcpCommand(program: Command): void {
     .command("server")
     .description("Start MCP adapter as an HTTP/SSE server (for remote MCP clients)")
     .option("-p, --port <number>", "HTTP port", "6000")
-    .option("--registry-url <url>", "Registry URL", "http://localhost:4999")
+    .option("--registry-url <url>", "Registry URL", defaultRegistryUrl())
     .action(async (options) => {
       const bridge = new McpAgentBridge({
         registryUrl: options.registryUrl,
@@ -88,7 +89,7 @@ export function registerMcpCommand(program: Command): void {
   mcp
     .command("status")
     .description("Show what agents and tools would be available to an MCP client right now")
-    .option("--registry-url <url>", "Registry URL", "http://localhost:4999")
+    .option("--registry-url <url>", "Registry URL", defaultRegistryUrl())
     .action(async (options) => {
       const { RegistryClient } = await import("../../client/registry-client.js");
       const client = new RegistryClient(options.registryUrl);

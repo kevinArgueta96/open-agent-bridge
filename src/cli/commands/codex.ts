@@ -12,6 +12,7 @@ import { CodexAppServerBridge } from "../../client/codex-app-server-bridge.js";
 import { RegistryServer } from "../../registry/server.js";
 import { RegistryClient } from "../../client/registry-client.js";
 import { buildMcpServerEntry, writeCodexProjectConfig } from "../lib/mcp-config.js";
+import { defaultRegistryUrl, isLoopbackUrl } from "../../client/remote-config.js";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise((resolve) => {
@@ -49,7 +50,7 @@ export function registerCodexCommand(program: Command): void {
     )
     .option("--project <path>", "Project path", process.cwd())
     .option("--app-server-port <number>", "Starting port for the codex app-server (auto-increments if busy)", "4500")
-    .option("--registry-url <url>", "Registry URL", "http://localhost:4999")
+    .option("--registry-url <url>", "Registry URL", defaultRegistryUrl())
     .option("--identity <id>", "Channel namespace — only sessions sharing it see each other (default: global)")
     .addOption(effortOption())
     .action(async (options) => {
@@ -75,6 +76,10 @@ export function registerCodexCommand(program: Command): void {
         await registryClient.health();
         console.log(chalk.green("✓") + " Registry already running at " + registryUrl);
       } catch {
+        if (!isLoopbackUrl(registryUrl)) {
+          console.error(chalk.red("✗") + ` Remote registry not reachable: ${registryUrl}. Check the network, or run: oab remote show`);
+          process.exit(1);
+        }
         console.log(chalk.yellow("→") + " Registry not found — starting embedded registry…");
         const registryPort = Number(new URL(registryUrl).port) || 4999;
         embeddedRegistry = new RegistryServer(registryPort);
@@ -168,7 +173,7 @@ export function registerCodexCommand(program: Command): void {
       "the bridge as a direct WS client. Channel messages are injected via turn/start. " +
       "After starting, launch Codex with: codex --remote ws://127.0.0.1:<app-server-port>"
     )
-    .option("--registry-url <url>", "Registry URL", "http://localhost:4999")
+    .option("--registry-url <url>", "Registry URL", defaultRegistryUrl())
     .option("--project <path>", "Project path for client registration (default: cwd)")
     .option("--app-server-port <number>", "Starting port for the codex app-server (auto-increments if busy)", "4500")
     .option("--identity <id>", "Channel namespace — only sessions sharing it see each other (default: global)")
@@ -262,7 +267,7 @@ export function registerCodexCommand(program: Command): void {
   codex
     .command("tmux-sidecar")
     .description("Run a per-session tmux sidecar that injects pending channel follow-ups into the active Codex pane")
-    .option("--registry-url <url>", "Registry URL", "http://localhost:4999")
+    .option("--registry-url <url>", "Registry URL", defaultRegistryUrl())
     .option("--project <path>", "Project path override", process.cwd())
     .option("--client-id <id>", "Exact Codex client session ID to control")
     .option("--tmux-pane <pane>", "Explicit tmux pane target, for example %12")

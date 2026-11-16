@@ -1,10 +1,12 @@
 // open-agent-bridge registry start|stop|status
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import type { Command } from "commander";
 import chalk from "chalk";
 import { RegistryServer } from "../../registry/server.js";
 import { RegistryClient } from "../../client/registry-client.js";
 import { startDaemon, stopDaemon, DEFAULT_REGISTRY_PORT } from "../lib/runtime.js";
+import { defaultRegistryUrl } from "../../client/remote-config.js";
 
 export function registerRegistryCommand(program: Command): void {
   const registry = program.command("registry").description("Manage the agent registry");
@@ -20,15 +22,11 @@ export function registerRegistryCommand(program: Command): void {
       const port = options.port ?? DEFAULT_REGISTRY_PORT;
       const host: string | undefined = options.host;
       const token = (options.tokenFile ? readFileSync(options.tokenFile, "utf-8") : process.env["AGENT_BRIDGE_TOKEN"])?.trim() || undefined;
-      if (options.daemon && (host || token)) {
-        // ponytail: the daemon launcher health-checks without a token; run a
-        // network hub in the foreground (systemd, tmux) until clients can send one.
-        console.error(chalk.red("✗") + " --daemon does not support --host or a token yet; run it in the foreground.");
-        process.exit(1);
-      }
 
       if (options.daemon) {
-        const { alreadyRunning, pid } = await startDaemon({ port });
+        // $AGENT_BRIDGE_TOKEN reaches the daemon through its inherited env.
+        const extraArgs = [...(host ? ["--host", host] : []), ...(options.tokenFile ? ["--token-file", resolve(options.tokenFile)] : [])];
+        const { alreadyRunning, pid } = await startDaemon({ port, extraArgs });
         if (alreadyRunning) {
           console.log(chalk.green("✓") + ` Registry already running on http://localhost:${port}`);
         } else {
@@ -65,7 +63,7 @@ export function registerRegistryCommand(program: Command): void {
   registry
     .command("status")
     .description("Show registry health and agent count")
-    .option("--registry-url <url>", "Registry URL", "http://localhost:4999")
+    .option("--registry-url <url>", "Registry URL", defaultRegistryUrl())
     .action(async (options) => {
       const client = new RegistryClient(options.registryUrl);
       try {

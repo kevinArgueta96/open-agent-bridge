@@ -22,8 +22,9 @@ import { createDefaultRegistry, createClaudeRegistry } from "../skills/index.js"
 import type { BaseSkill } from "../skills/framework.js";
 import type { AgentMessage, ChannelMessage } from "../types/messages.js";
 import { ClaudeProcess } from "../skills/builtins/claude-process.js";
+import { defaultRegistryUrl, registryAuthHeaders, registryFetch } from "../client/remote-config.js";
 
-const REGISTRY_URL = "http://localhost:4999";
+const REGISTRY_URL = defaultRegistryUrl();
 const HEARTBEAT_INTERVAL_MS = 30_000;
 const BASE_PORT = 5001;
 const MAX_PORT = 5099;
@@ -91,7 +92,7 @@ export class AgentServer {
     const registryUrl = this.options.registryUrl ?? REGISTRY_URL;
 
     const postTaskUpdate = (event: TaskUpdateEvent): void => {
-      fetch(`${registryUrl}/events`, {
+      registryFetch(`${registryUrl}/events`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -363,7 +364,7 @@ export class AgentServer {
   private connectToRegistry(registryUrl: string): void {
     const wsUrl = registryUrl.replace(/^http/, "ws") + "/ws";
     try {
-      const ws = new WebSocket(wsUrl);
+      const ws = new WebSocket(wsUrl, { headers: registryAuthHeaders(registryUrl) });
 
       ws.on("open", () => {
         console.error(`[Agent] WebSocket connected to registry at ${wsUrl}`);
@@ -582,7 +583,7 @@ export class AgentServer {
   ): Promise<void> {
     const registryUrl = this.options.registryUrl ?? REGISTRY_URL;
     try {
-      const res = await fetch(`${registryUrl}/agents`, {
+      const res = await registryFetch(`${registryUrl}/agents`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -608,7 +609,7 @@ export class AgentServer {
   private async sendHeartbeat(status: "alive" | "shutting-down" = "alive"): Promise<void> {
     const registryUrl = this.options.registryUrl ?? REGISTRY_URL;
     try {
-      await fetch(`${registryUrl}/agents/${this.agentId}/heartbeat`, {
+      await registryFetch(`${registryUrl}/agents/${this.agentId}/heartbeat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ agentId: this.agentId, timestamp: Date.now(), status }),
@@ -621,7 +622,7 @@ export class AgentServer {
   private async deregisterFromRegistry(): Promise<void> {
     const registryUrl = this.options.registryUrl ?? REGISTRY_URL;
     try {
-      await fetch(`${registryUrl}/agents/${this.agentId}`, { method: "DELETE" });
+      await registryFetch(`${registryUrl}/agents/${this.agentId}`, { method: "DELETE" });
     } catch {
       // Ignore
     }

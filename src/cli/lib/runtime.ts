@@ -9,6 +9,7 @@ import { openSync, existsSync, mkdirSync, readFileSync, writeFileSync, rmSync } 
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { RegistryClient } from "../../client/registry-client.js";
+import { defaultRegistryUrl, isLoopbackUrl } from "../../client/remote-config.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -112,6 +113,8 @@ export interface DaemonOptions {
   cwd?: string;
   port?: number;
   registryUrl?: string;
+  /** Extra `registry start` flags (--host, --token-file). */
+  extraArgs?: string[];
 }
 
 export interface StartDaemonResult {
@@ -135,7 +138,7 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<StartDaemon
 
   const child = spawn(
     process.execPath,
-    [resolveCliEntry(), "registry", "start", "--port", String(port)],
+    [resolveCliEntry(), "registry", "start", "--port", String(port), ...(opts.extraArgs ?? [])],
     { cwd, detached: true, stdio: ["ignore", logFd, logFd] },
   );
   child.unref();
@@ -197,8 +200,14 @@ export async function stopDaemon(
  *  reuses a registry already started elsewhere (e.g. by `mcp start`/`codex start`). */
 export async function ensureRegistry(opts: DaemonOptions = {}): Promise<{ started: boolean }> {
   const port = opts.port ?? DEFAULT_REGISTRY_PORT;
-  const registryUrl = opts.registryUrl ?? `http://localhost:${port}`;
+  // A configured remote hub wins over the local port: this machine's sessions
+  // will talk to it, so a local daemon would only be a decoy.
+  const remote = defaultRegistryUrl();
+  const registryUrl = opts.registryUrl ?? (isLoopbackUrl(remote) ? `http://localhost:${port}` : remote);
   if (await isRegistryUp(registryUrl)) return { started: false };
+  if (!isLoopbackUrl(registryUrl)) {
+    throw new Error(`Remote registry not reachable: ${registryUrl}. Check the network, or run: oab remote show`);
+  }
   await startDaemon({ ...opts, port, registryUrl });
   return { started: true };
 }

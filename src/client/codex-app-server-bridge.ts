@@ -11,6 +11,7 @@ import { RegistryClient } from "./registry-client.js";
 import { buildInjectionPrompt } from "./injection-prompt.js";
 import { loadPromptTemplate } from "./prompt-template.js";
 import type { ChannelMessage } from "../types/messages.js";
+import { defaultRegistryUrl } from "./remote-config.js";
 
 export interface CodexAppServerBridgeOptions {
   registryUrl?: string;
@@ -90,7 +91,7 @@ export class CodexAppServerBridge extends EventEmitter {
 
   constructor(options: CodexAppServerBridgeOptions = {}) {
     super();
-    this.registryUrl = options.registryUrl ?? "http://localhost:4999";
+    this.registryUrl = options.registryUrl ?? defaultRegistryUrl();
     this.projectPath = options.projectPath ?? process.cwd();
     this.identity = options.identity ?? process.env["AGENT_BRIDGE_IDENTITY"] ?? "global";
     this.appServerPort = options.appServerPort ?? 4500;

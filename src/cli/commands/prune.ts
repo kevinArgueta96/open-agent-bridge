@@ -26,6 +26,7 @@ import type { Command } from "commander";
 import chalk from "chalk";
 import { RegistryClient } from "../../client/registry-client.js";
 import type { RegistryEntry } from "../../types/messages.js";
+import { defaultRegistryUrl } from "../../client/remote-config.js";
 
 export type LocalStatus = "dead" | "orphaned" | "live" | "remote";
 
@@ -142,7 +143,7 @@ export function registerPruneCommand(program: Command): void {
     .option("--dry-run", "Show what would be pruned without changing anything")
     .option("-y, --yes", "Skip the confirmation prompt before killing live processes")
     .option("--json", "Output the prune plan/result as JSON")
-    .option("--registry-url <url>", "Registry URL", "http://localhost:4999")
+    .option("--registry-url <url>", "Registry URL", defaultRegistryUrl())
     .action(async (targets: string[], options) => {
       const client = new RegistryClient(options.registryUrl);
       const thisHost = hostname();

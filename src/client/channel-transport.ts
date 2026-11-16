@@ -1,8 +1,7 @@
-import { hostname } from "node:os";
 import { WebSocket } from "ws";
 import type { AgentRegistration, ChannelAck, ChannelMessage } from "../types/messages.js";
+import { defaultRegistryUrl, localHostName, registryAuthHeaders, registryFetch } from "./remote-config.js";
 
-const DEFAULT_REGISTRY_URL = "http://localhost:4999";
 
 export interface ChannelTransportOptions {
   registryUrl?: string;
@@ -20,7 +19,7 @@ export class ChannelTransport {
   private readonly registryUrl: string;
 
   constructor(options: ChannelTransportOptions = {}) {
-    this.registryUrl = options.registryUrl ?? DEFAULT_REGISTRY_URL;
+    this.registryUrl = options.registryUrl ?? defaultRegistryUrl();
   }
 
   getRegistryUrl(): string {
@@ -38,9 +37,9 @@ export class ChannelTransport {
     const enriched: AgentRegistration = {
       ...registration,
       pid: registration.pid ?? process.pid,
-      host: registration.host ?? hostname(),
+      host: registration.host ?? localHostName(),
     };
-    const response = await fetch(`${this.registryUrl}/agents`, {
+    const response = await registryFetch(`${this.registryUrl}/agents`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(enriched),
@@ -52,7 +51,7 @@ export class ChannelTransport {
   }
 
   async deregisterClient(agentId: string): Promise<void> {
-    const response = await fetch(`${this.registryUrl}/agents/${encodeURIComponent(agentId)}`, {
+    const response = await registryFetch(`${this.registryUrl}/agents/${encodeURIComponent(agentId)}`, {
       method: "DELETE",
     });
 
@@ -62,7 +61,7 @@ export class ChannelTransport {
   }
 
   async sendHeartbeat(agentId: string): Promise<void> {
-    const response = await fetch(`${this.registryUrl}/agents/${encodeURIComponent(agentId)}/heartbeat`, {
+    const response = await registryFetch(`${this.registryUrl}/agents/${encodeURIComponent(agentId)}/heartbeat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -95,7 +94,7 @@ export class ChannelTransport {
     expectsResponse?: boolean;
     identity?: string;
   }): Promise<ChannelMessage> {
-    const response = await fetch(`${this.registryUrl}/channel/messages`, {
+    const response = await registryFetch(`${this.registryUrl}/channel/messages`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(message),
@@ -109,7 +108,7 @@ export class ChannelTransport {
   }
 
   async postChannelAck(ack: Omit<ChannelAck, "timestamp"> & { timestamp?: number }): Promise<void> {
-    const response = await fetch(`${this.registryUrl}/channel/acks`, {
+    const response = await registryFetch(`${this.registryUrl}/channel/acks`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -124,7 +123,7 @@ export class ChannelTransport {
   }
 
   connectWebSocket(options: ConnectWebSocketOptions): WebSocket {
-    const ws = new WebSocket(this.getRegistryWsUrl());
+    const ws = new WebSocket(this.getRegistryWsUrl(), { headers: registryAuthHeaders(this.registryUrl) });
 
     ws.on("open", () => {
       if (options.agentId) {

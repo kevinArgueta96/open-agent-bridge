@@ -3,13 +3,14 @@ import type { Command } from "commander";
 import chalk from "chalk";
 import { RegistryClient } from "../../client/registry-client.js";
 import { A2AClient } from "../../client/a2a-client.js";
+import { defaultRegistryUrl } from "../../client/remote-config.js";
 
 export function registerBroadcastCommand(program: Command): void {
   program
     .command("broadcast <message>")
     .description("Broadcast a message to all healthy registered agents")
     .option("--json", "Output as JSON")
-    .option("--registry-url <url>", "Registry URL", "http://localhost:4999")
+    .option("--registry-url <url>", "Registry URL", defaultRegistryUrl())
     .action(async (message: string, options) => {
       const registry = new RegistryClient(options.registryUrl);
 

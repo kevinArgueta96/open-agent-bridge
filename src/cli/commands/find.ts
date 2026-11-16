@@ -2,13 +2,14 @@
 import type { Command } from "commander";
 import chalk from "chalk";
 import { RegistryClient } from "../../client/registry-client.js";
+import { defaultRegistryUrl } from "../../client/remote-config.js";
 
 export function registerFindCommand(program: Command): void {
   program
     .command("find <query>")
     .description("Find agents by skill tag, project name, or path")
     .option("--json", "Output as JSON")
-    .option("--registry-url <url>", "Registry URL", "http://localhost:4999")
+    .option("--registry-url <url>", "Registry URL", defaultRegistryUrl())
     .action(async (query: string, options) => {
       const registry = new RegistryClient(options.registryUrl);
 

@@ -23,6 +23,7 @@ import { registerAntigravityCommand } from "./commands/antigravity.js";
 import { registerOpenCodeCommand } from "./commands/opencode.js";
 import { registerPiCommand } from "./commands/pi.js";
 import { registerPromptCommand } from "./commands/prompt.js";
+import { registerRemoteCommand } from "./commands/remote.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -66,5 +67,6 @@ registerAntigravityCommand(program);
 registerOpenCodeCommand(program);
 registerPiCommand(program);
 registerPromptCommand(program);
+registerRemoteCommand(program);
 
 program.parse(process.argv);
