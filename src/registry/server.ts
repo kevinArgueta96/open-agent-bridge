@@ -1,5 +1,6 @@
 // Registry HTTP server — central discovery service on :4999
 import { createServer } from "node:http";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import express from "express";
@@ -40,6 +41,18 @@ const dashboardDir =
     .map((u) => fileURLToPath(u))
     .find((p) => existsSync(p)) ?? fileURLToPath(new URL("../dashboard", import.meta.url));
 
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
+
+export interface RegistryServerOptions {
+  /** Address to bind. Anything other than loopback requires `token`. */
+  host?: string;
+  /** Shared secret every HTTP request and WebSocket upgrade must present as
+   *  `Authorization: Bearer <token>`. Unset = open, loopback-only registry. */
+  token?: string;
+}
+
+const sha256 = (value: string) => createHash("sha256").update(value).digest();
+
 export class RegistryServer {
   private eventBus = new RegistryEventBus();
   private store = new AgentStore(this.eventBus);
@@ -53,24 +66,56 @@ export class RegistryServer {
   private wsClients = new Set<WebSocket>();
   private agentWsMap = new Map<string, WebSocket>();
 
-  constructor(private readonly port = REGISTRY_PORT) {
+  private readonly host: string;
+  private readonly tokenDigest: Buffer | null;
+
+  constructor(private readonly port = REGISTRY_PORT, options: RegistryServerOptions = {}) {
+    this.host = options.host ?? "localhost";
+    this.tokenDigest = options.token ? sha256(options.token) : null;
+    // A registry reachable from the network injects turns into agents that can
+    // read and write the user's disk — never expose it without a token.
+    if (!this.tokenDigest && !LOOPBACK_HOSTS.has(this.host)) {
+      throw new Error(`Refusing to bind the registry to ${this.host} without a token. Set AGENT_BRIDGE_TOKEN or pass --token-file.`);
+    }
     this.setupRoutes();
+  }
+
+  /** True when no token is configured, or the header carries the right one.
+   *  Digests are compared so the check is constant-time for any input length. */
+  private isAuthorized(header: string | undefined): boolean {
+    if (!this.tokenDigest) return true;
+    const presented = /^Bearer (.+)$/.exec(header ?? "")?.[1];
+    return presented !== undefined && timingSafeEqual(sha256(presented), this.tokenDigest);
   }
 
   private setupRoutes(): void {
     this.app.use(express.json());
 
     // CORS headers for browser access
+    // Open only for the token-less local registry: with a token, no other
+    // origin gets to call the API from a browser.
     this.app.use((_req, res, next) => {
-      res.setHeader("Access-Control-Allow-Origin", "*");
-      res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
-      res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+      if (!this.tokenDigest) {
+        res.setHeader("Access-Control-Allow-Origin", "*");
+        res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
+        res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+      }
       next();
     });
 
     // Handle preflight (Express 5 requires named wildcard)
     this.app.options("/{*path}", (_req, res) => {
       res.sendStatus(204);
+    });
+
+    // Token gate. /health stays open so clients can tell "down" from
+    // "unauthorized"; the dashboard's static files carry no data.
+    this.app.use((req, res, next) => {
+      if (req.path === "/health" || req.path.startsWith("/dashboard") || this.isAuthorized(req.headers.authorization)) {
+        next();
+        return;
+      }
+      res.status(401).json({ error: "Missing or invalid registry token" });
     });
 
     // Dashboard static files
@@ -485,7 +530,11 @@ export class RegistryServer {
     this.httpServer = createServer(this.app);
 
     // WebSocket server on /ws path
-    const wss = new WebSocketServer({ server: this.httpServer, path: "/ws" });
+    const wss = new WebSocketServer({
+      server: this.httpServer,
+      path: "/ws",
+      verifyClient: (info: { req: { headers: { authorization?: string } } }) => this.isAuthorized(info.req.headers.authorization),
+    });
 
     // WebSocket keepalive: ping every 15s, terminate if no pong within 15s.
     // Worst-case zombie window is ~30s (one missed cycle + the next), versus
@@ -660,7 +709,7 @@ export class RegistryServer {
         }
       };
       this.httpServer!.once("error", onError);
-      this.httpServer!.listen(this.port, "localhost", () => {
+      this.httpServer!.listen(this.port, this.host, () => {
         this.httpServer!.removeListener("error", onError);
         resolve();
       });

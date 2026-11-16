@@ -1,4 +1,5 @@
 // open-agent-bridge registry start|stop|status
+import { readFileSync } from "node:fs";
 import type { Command } from "commander";
 import chalk from "chalk";
 import { RegistryServer } from "../../registry/server.js";
@@ -13,8 +14,18 @@ export function registerRegistryCommand(program: Command): void {
     .description("Start the registry server on :4999 (foreground, or --daemon for background)")
     .option("-p, --port <number>", "Port (default: 4999)", parseInt)
     .option("-d, --daemon", "Run detached in the background and return immediately")
+    .option("--host <address>", "Address to bind (default: localhost). Any other address requires a token")
+    .option("--token-file <path>", "File holding the shared token clients must present (or set AGENT_BRIDGE_TOKEN)")
     .action(async (options) => {
       const port = options.port ?? DEFAULT_REGISTRY_PORT;
+      const host: string | undefined = options.host;
+      const token = (options.tokenFile ? readFileSync(options.tokenFile, "utf-8") : process.env["AGENT_BRIDGE_TOKEN"])?.trim() || undefined;
+      if (options.daemon && (host || token)) {
+        // ponytail: the daemon launcher health-checks without a token; run a
+        // network hub in the foreground (systemd, tmux) until clients can send one.
+        console.error(chalk.red("✗") + " --daemon does not support --host or a token yet; run it in the foreground.");
+        process.exit(1);
+      }
 
       if (options.daemon) {
         const { alreadyRunning, pid } = await startDaemon({ port });
@@ -26,9 +37,9 @@ export function registerRegistryCommand(program: Command): void {
         return;
       }
 
-      const server = new RegistryServer(port);
+      const server = new RegistryServer(port, { host, token });
       await server.start();
-      console.log(chalk.green("✓") + ` Registry running on http://localhost:${port}`);
+      console.log(chalk.green("✓") + ` Registry running on http://${host ?? "localhost"}:${port}` + (token ? chalk.dim(" (token required)") : ""));
       const stop = async () => { await server.stop(); process.exit(0); };
       process.on("SIGINT", () => void stop());
       process.on("SIGTERM", () => void stop());
