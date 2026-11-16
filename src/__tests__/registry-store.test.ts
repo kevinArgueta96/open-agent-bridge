@@ -125,6 +125,22 @@ describe("AgentStore", () => {
     expect(store.get("c2")).toBeDefined();
   });
 
+  it("keeps the same project path on two machines as two sessions", () => {
+    const client = (id: string, host: string) =>
+      makeRegistration(id, {
+        entryType: "client",
+        projectPath: "/home/dev/app",
+        clientInfo: { clientName: "claude-code", clientVersion: "1" },
+        host,
+      });
+    store.register(client("c1", "laptop"));
+    store.register(client("c2", "desktop"));
+    expect(store.list().map((e) => e.agentId).sort()).toEqual(["c1", "c2"]);
+
+    store.register(client("c3", "laptop"));
+    expect(store.list().map((e) => e.agentId).sort()).toEqual(["c2", "c3"]);
+  });
+
   it("broadcasts agent.unhealthy event when markUnhealthy called", () => {
     const eventBus = { broadcast: vi.fn() };
     store = new AgentStore(eventBus as any);

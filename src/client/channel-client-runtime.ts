@@ -1,6 +1,7 @@
 import { EventEmitter } from "node:events";
 import { WebSocket } from "ws";
 import { ChannelTransport } from "./channel-transport.js";
+import { isLoopbackUrl, localHostName } from "./remote-config.js";
 import { ConversationSessionStore, type ConversationSessionState, type ListedConversationSession, type ResolvedReplyContext } from "./conversation-session-store.js";
 import type { AgentMessage, AgentRegistration, ChannelAck, ChannelDeliveryState, ChannelMessage } from "../types/messages.js";
 
@@ -73,6 +74,13 @@ export class ChannelClientRuntime {
   private reconnectAttempts = 0;
   private destroyed = false;
   private currentAgentId: string | null = null;
+
+  /** How peers see this session. On a shared registry the project name alone
+   *  is ambiguous, so the machine goes with it. */
+  private senderName(): string | undefined {
+    const name = this.activeRegistration?.projectName;
+    return name && !isLoopbackUrl(this.transport.getRegistryUrl()) ? `${name}@${localHostName()}` : name;
+  }
   private activeRegistration: AgentRegistration | null = null;
   private heartbeatTimer: NodeJS.Timeout | null = null;
 
@@ -282,7 +290,7 @@ export class ChannelClientRuntime {
       messageId: message.messageId,
       replyTo: message.replyTo,
       fromAgentId: this.currentAgentId,
-      fromAgentName: message.fromAgentName ?? this.activeRegistration?.projectName,
+      fromAgentName: message.fromAgentName ?? this.senderName(),
       toAgentId: message.toAgentId,
       taskId: message.taskId,
       kind: message.kind ?? "chat",
@@ -319,7 +327,7 @@ export class ChannelClientRuntime {
     const message = await this.sendMessage({
       conversationId: input.conversationId ?? resolvedContext?.conversationId,
       replyTo: input.replyTo ?? resolvedContext?.replyTo,
-      fromAgentName: this.activeRegistration?.projectName,
+      fromAgentName: this.senderName(),
       toAgentId,
       taskId: input.taskId ?? resolvedContext?.taskId,
       kind: input.kind ?? "chat",

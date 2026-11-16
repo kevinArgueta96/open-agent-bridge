@@ -4,7 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
+import { ChannelTransport } from "../client/channel-transport.js";
 import { RegistryServer } from "../registry/server.js";
+import type { AgentRegistration } from "../types/messages.js";
 
 // The registry keeps its SQLite under $HOME — point it at a throwaway dir so
 // the test never touches the user's real registry state.
@@ -79,6 +81,70 @@ describe("registry token", () => {
     expect(await wsOpens(port)).toBe(false);
     expect(await wsOpens(port, "nope")).toBe(false);
     expect(await wsOpens(port, "s3cret")).toBe(true);
+  });
+
+  it("carries a message between two machines sharing the registry", async () => {
+    const port = await start("s3cret");
+    const realToken = process.env["AGENT_BRIDGE_TOKEN"];
+    const realHost = process.env["AGENT_BRIDGE_HOST"];
+    process.env["AGENT_BRIDGE_TOKEN"] = "s3cret";
+    try {
+      const transport = new ChannelTransport({ registryUrl: `http://127.0.0.1:${port}` });
+      const session = (agentId: string): AgentRegistration =>
+        ({
+          agentId,
+          name: "app",
+          url: "",
+          wsUrl: "",
+          port: 0,
+          projectPath: "/home/dev/app",
+          projectName: "app",
+          projectType: "node",
+          card: { name: "app", skills: [] },
+          registeredAt: Date.now(),
+          entryType: "client",
+          clientInfo: { clientName: "claude-code", clientVersion: "1" },
+        }) as unknown as AgentRegistration;
+
+      // Same client and project path, two machines: both must stay registered.
+      process.env["AGENT_BRIDGE_HOST"] = "laptop";
+      await transport.registerClient(session("client-laptop"));
+      process.env["AGENT_BRIDGE_HOST"] = "desktop";
+      await transport.registerClient(session("client-desktop"));
+
+      const received = new Promise<string>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("no delivery")), 3000);
+        const ws = transport.connectWebSocket({
+          agentId: "client-desktop",
+          onMessage: (raw) => {
+            if (!raw.includes("hello from the laptop")) return;
+            clearTimeout(timer);
+            ws.close();
+            resolve(raw);
+          },
+          onOpen: () => {
+            // identify is sent on open; give the registry a tick to route by it
+            setTimeout(() => {
+              void transport.postChannelMessage({
+                fromAgentId: "client-laptop",
+                toAgentId: "client-desktop",
+                kind: "chat",
+                content: "hello from the laptop",
+              });
+            }, 50);
+          },
+        });
+      });
+      expect(await received).toContain("client-laptop");
+
+      const agents = (await (await fetch(`http://127.0.0.1:${port}/agents`, { headers: { Authorization: "Bearer s3cret" } })).json()) as Array<{ agentId: string; host: string }>;
+      expect(agents.map((a) => `${a.agentId}@${a.host}`).sort()).toEqual(["client-desktop@desktop", "client-laptop@laptop"]);
+    } finally {
+      for (const [key, value] of [["AGENT_BRIDGE_TOKEN", realToken], ["AGENT_BRIDGE_HOST", realHost]] as const) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
   });
 
   it("refuses a non-loopback bind without a token", () => {

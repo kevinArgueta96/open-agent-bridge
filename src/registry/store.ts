@@ -1,4 +1,5 @@
 // In-memory agent store for the registry
+import { sameMachine } from "../types/messages.js";
 import type { AgentRegistration, AgentListFilter, RegistryEntry } from "../types/messages.js";
 import type { RegistryEventBus } from "./events.js";
 
@@ -22,6 +23,8 @@ export class AgentStore {
         registration.entryType === "client" &&
         existing.entryType === "client" &&
         existing.projectPath === registration.projectPath &&
+        // The same path on another machine is another session.
+        sameMachine(existing, registration) &&
         existing.clientInfo?.clientName === registration.clientInfo?.clientName &&
         // Different `--identity` namespaces in the same project are distinct
         // sessions and must coexist, not evict each other.
@@ -30,7 +33,8 @@ export class AgentStore {
       const sameProjectAgent =
         (registration.entryType ?? "agent") === "agent" &&
         (existing.entryType ?? "agent") === "agent" &&
-        existing.projectPath === registration.projectPath;
+        existing.projectPath === registration.projectPath &&
+        sameMachine(existing, registration);
 
       if (sameClientSession || sameProjectAgent) {
         toRemove.push(existingId);

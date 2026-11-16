@@ -45,7 +45,8 @@ const HOST_INBOX_CLIENTS = new Set(["opencode", "pi"]);
 import { selectConversationsToClear } from "./clear-scope.js";
 import { RegistryServer } from "../registry/server.js";
 import type { RegistryEntry, AgentMessage, ChannelMessage, AgentRegistration } from "../types/messages.js";
-import { defaultRegistryUrl, isLoopbackUrl } from "../client/remote-config.js";
+import { sameMachine } from "../types/messages.js";
+import { defaultRegistryUrl, isLoopbackUrl, localHostName, machineIdSuffix } from "../client/remote-config.js";
 
 export interface McpAdapterOptions {
   registryUrl?: string;
@@ -95,9 +96,10 @@ export function buildStableClientAgentId(
   clientName: string,
   projectPath: string,
   identity = "global",
+  machineSuffix = "",
 ): string {
   const digest = createHash("sha1")
-    .update(`${clientName}\n${projectPath}\n${identity}`)
+    .update(`${clientName}\n${projectPath}\n${identity}${machineSuffix}`)
     .digest("hex")
     .slice(0, 12);
   return `client-${clientName}-${digest}`;
@@ -355,6 +357,7 @@ function formatAgentsSummary(agents: RegistryEntry[]): string {
       `[${getPeerTypeLabel(a)}]  ${a.name}  [${a.agentId.slice(-8)}]`,
       `  agentId: ${a.agentId}`,
       `  Project: ${a.projectPath}`,
+      ...(a.host && a.host !== localHostName() ? [`  Host:    ${a.host}`] : []),
       `  Client:  ${a.clientInfo?.clientName ?? "unknown"} ${a.clientInfo?.clientVersion ?? ""}`.trimEnd(),
       `  Status:  ${a.healthy ? "healthy" : "unhealthy"}`,
       "  Use:     message_client_session (routing to the bridge is automatic)",
@@ -826,6 +829,7 @@ export class McpAgentBridge {
       for (const e of all) {
         if (e.entryType !== "client") continue;
         if (e.projectPath !== projectPath) continue;
+        if (e.host && e.host !== localHostName()) continue; // same path, other machine
         if (e.agentId === this.clientAgentId) continue; // exclude self
         const cv = e.clientInfo?.clientVersion ?? "";
         if (cv === "app-server-bridge" || cv === "acp-bridge" || cv === "opencode-plugin-bridge") {
@@ -1121,7 +1125,7 @@ export class McpAgentBridge {
     projectPath: string,
     identity?: string,
   ): string {
-    return buildStableClientAgentId(clientName, projectPath, identity);
+    return buildStableClientAgentId(clientName, projectPath, identity, machineIdSuffix(this.options.registryUrl));
   }
 
   private async autoCreateChannels(registration: AgentRegistration): Promise<void> {
@@ -1314,7 +1318,7 @@ export class McpAgentBridge {
               agentById.set(entry.agentId, entry);
               const cv = entry.clientInfo?.clientVersion;
               if (cv === "app-server-bridge" || cv === "opencode-plugin-bridge") {
-                bridgeByProject.set(entry.projectPath, entry);
+                bridgeByProject.set(`${entry.host ?? ""}\n${entry.projectPath}`, entry);
               }
             }
           } catch {
@@ -1328,7 +1332,7 @@ export class McpAgentBridge {
             const isBridge = cv === "app-server-bridge" || cv === "opencode-plugin-bridge";
             const isCodexOrOpenCode = cn.includes("codex") || cn.includes("opencode");
             if (!isCodexOrOpenCode || isBridge) return rawAgentId;
-            return bridgeByProject.get(entry.projectPath)?.agentId ?? rawAgentId;
+            return bridgeByProject.get(`${entry.host ?? ""}\n${entry.projectPath}`)?.agentId ?? rawAgentId;
           };
 
           const payload = conversations.map((snapshot) => {
@@ -1669,6 +1673,7 @@ export class McpAgentBridge {
         (e) =>
           e.entryType === "client" &&
           e.projectPath === target.projectPath &&
+          sameMachine(e, target) &&
           (e.clientInfo?.clientVersion === "app-server-bridge" ||
             e.clientInfo?.clientVersion === "acp-bridge" ||
             e.clientInfo?.clientVersion === "opencode-plugin-bridge"),
@@ -1693,7 +1698,7 @@ export class McpAgentBridge {
       if (entry.url) return entry;
       // No URL — try to find another entry for same project that has a URL
       const all = await this.registry.listAgents();
-      const withUrl = all.find((a) => a.url && a.projectPath === entry.projectPath);
+      const withUrl = all.find((a) => a.url && a.projectPath === entry.projectPath && sameMachine(a, entry));
       if (withUrl) return withUrl;
       return entry;
     } catch {
@@ -1781,6 +1786,14 @@ export class McpAgentBridge {
         e.clientInfo?.clientName?.toLowerCase().includes(params.clientType!.toLowerCase())
       );
       if (typeFiltered.length > 0) matches = typeFiltered;
+    }
+
+    // The same project open on several machines is a real ambiguity: picking
+    // one by priority would silently message the wrong person's agent.
+    const machines = new Set(matches.map((e) => e.host ?? ""));
+    if (machines.size > 1) {
+      const rows = matches.map((e) => `  ${e.agentId}  [${getPeerTypeLabel(e)}] on ${e.host ?? "unknown host"}`).join("\n");
+      throw new Error(`Project "${params.project}" is open on ${machines.size} machines. Pass clientId:\n${rows}`);
     }
 
     // 5. Multiple matches → prefer by priority instead of throwing an error

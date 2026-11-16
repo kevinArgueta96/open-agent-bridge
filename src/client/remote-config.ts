@@ -88,6 +88,13 @@ export function localHostName(env: NodeJS.ProcessEnv = process.env): string {
   return env.AGENT_BRIDGE_HOST || hostname();
 }
 
+/** What a session id's hash gains on a shared registry, so the same project
+ *  path on two machines yields two sessions. Empty for a local registry: ids
+ *  that existing local setups and conversations rely on do not change. */
+export function machineIdSuffix(registryUrl: string, env: NodeJS.ProcessEnv = process.env): string {
+  return isLoopbackUrl(registryUrl) ? "" : `\n${localHostName(env)}`;
+}
+
 export function writeRemoteConfig(config: RemoteConfig, env: NodeJS.ProcessEnv = process.env): string {
   const path = remoteConfigPath(env);
   mkdirSync(dirname(path), { recursive: true });

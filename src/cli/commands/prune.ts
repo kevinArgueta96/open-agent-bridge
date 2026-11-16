@@ -20,13 +20,12 @@
 //   • live     — process on a real tty   → only acted on when targeted or --all
 //   • unknown  — cannot locate a process → deregister only
 import { readFileSync, readdirSync } from "node:fs";
-import { hostname } from "node:os";
 import { createInterface } from "node:readline/promises";
 import type { Command } from "commander";
 import chalk from "chalk";
 import { RegistryClient } from "../../client/registry-client.js";
 import type { RegistryEntry } from "../../types/messages.js";
-import { defaultRegistryUrl } from "../../client/remote-config.js";
+import { defaultRegistryUrl, localHostName } from "../../client/remote-config.js";
 
 export type LocalStatus = "dead" | "orphaned" | "live" | "remote";
 
@@ -146,7 +145,7 @@ export function registerPruneCommand(program: Command): void {
     .option("--registry-url <url>", "Registry URL", defaultRegistryUrl())
     .action(async (targets: string[], options) => {
       const client = new RegistryClient(options.registryUrl);
-      const thisHost = hostname();
+      const thisHost = localHostName();
       const procs = scanLocalOabProcesses();
 
       let agents: RegistryEntry[];

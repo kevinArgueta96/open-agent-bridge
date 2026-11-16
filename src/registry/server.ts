@@ -9,6 +9,7 @@ import { AgentStore } from "./store.js";
 import { RegistryEventBus } from "./events.js";
 import { ChannelStore } from "./channel-store.js";
 import type { RegistryEvent } from "./events.js";
+import { sameMachine } from "../types/messages.js";
 import type {
   AgentRegistration,
   AgentListFilter,
@@ -628,7 +629,8 @@ export class RegistryServer {
                   other.agentId !== msg.agentId &&
                   other.entryType === "client" &&
                   other.clientInfo?.clientName === identifiedEntry.clientInfo.clientName &&
-                  other.projectPath === identifiedEntry.projectPath
+                  other.projectPath === identifiedEntry.projectPath &&
+                  sameMachine(other, identifiedEntry)
                 ) {
                   this.store.deregister(other.agentId);
                   const otherWs = this.agentWsMap.get(other.agentId);

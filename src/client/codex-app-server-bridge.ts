@@ -11,7 +11,7 @@ import { RegistryClient } from "./registry-client.js";
 import { buildInjectionPrompt } from "./injection-prompt.js";
 import { loadPromptTemplate } from "./prompt-template.js";
 import type { ChannelMessage } from "../types/messages.js";
-import { defaultRegistryUrl } from "./remote-config.js";
+import { defaultRegistryUrl, machineIdSuffix } from "./remote-config.js";
 
 export interface CodexAppServerBridgeOptions {
   registryUrl?: string;
@@ -454,7 +454,7 @@ export class CodexAppServerBridge extends EventEmitter {
 
   private buildClientAgentId(): string {
     const hash = createHash("sha1")
-      .update(`codex-app-bridge\n${this.projectPath}\n${this.identity}`)
+      .update(`codex-app-bridge\n${this.projectPath}\n${this.identity}${machineIdSuffix(this.registryUrl)}`)
       .digest("hex")
       .slice(0, 12);
     return `client-codex-bridge-${hash}`;
