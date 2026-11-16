@@ -36,8 +36,14 @@ export function registerRegistryCommand(program: Command): void {
         return;
       }
 
-      const server = new RegistryServer(port, { host, token, publicUrl: options.publicUrl });
-      await server.start();
+      let server: RegistryServer;
+      try {
+        server = new RegistryServer(port, { host, token, publicUrl: options.publicUrl });
+        await server.start();
+      } catch (err) {
+        console.error(chalk.red("✗") + " " + (err instanceof Error ? err.message : String(err)));
+        process.exit(1);
+      }
       console.log(chalk.green("✓") + ` Registry running on http://${host ?? "localhost"}:${port}` + (token ? chalk.dim(" (token required)") : ""));
       const stop = async () => { await server.stop(); process.exit(0); };
       process.on("SIGINT", () => void stop());

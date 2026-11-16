@@ -300,6 +300,18 @@ Payload esperado:
 }
 ```
 
+## Gateway A2A del registry
+
+El registry expone cada sesión de cliente (Claude Code, Codex, OpenCode, pi, Antigravity) como un agente A2A, para que un cliente A2A externo le escriba sin conocer el protocolo de canal. Si el registry tiene token, estos endpoints lo exigen como el resto. Ejemplos con `curl` en [Registry compartido entre máquinas](./network-hub.md).
+
+| Endpoint | Qué hace |
+| :--- | :--- |
+| `GET /a2a/:agentId/.well-known/agent-card.json` | Agent card de la sesión. `url` apunta a `/a2a/:agentId` sobre `--public-url` (o el host de la petición). |
+| `POST /a2a/:agentId` · `message/send` | Crea un mensaje de canal hacia la sesión y devuelve una `Task` en `submitted`. `message.contextId` continúa un hilo. `tasks/send` es alias. |
+| `POST /a2a/:agentId` · `tasks/get` | Devuelve la `Task`: `working` cuando la sesión la recibió, `completed` con la respuesta cuando contestó con `reply`, `failed` si la entrega falló. |
+
+El id de la `Task` es el `messageId` del mensaje de canal y `contextId` es el `conversationId`; el gateway no guarda estado propio. `tasks/get` solo devuelve tareas creadas por el gateway para esa sesión (`-32000` en cualquier otro caso). Una sesión inexistente o un mensaje sin texto dan `-32602`; un método no soportado (`message/stream`, `tasks/cancel`), `-32601`.
+
 ## Registry WebSocket
 
 Endpoint:

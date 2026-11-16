@@ -762,7 +762,7 @@ export class RegistryServer {
       TERMINAL_SWEEP_INTERVAL_MS,
     );
 
-    console.error(`[Registry] Listening on http://localhost:${this.port}`);
+    console.error(`[Registry] Listening on http://${this.host}:${this.port}${this.tokenDigest ? " (token required)" : ""}`);
     console.error(`[Registry] Dashboard: http://localhost:${this.port}/dashboard`);
   }
 

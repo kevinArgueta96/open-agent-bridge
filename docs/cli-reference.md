@@ -12,7 +12,7 @@ Referencia completa de la interfaz de línea de comandos de `open-agent-bridge`:
 - [Inicio rápido](#inicio-rápido)
 - [Conceptos](#conceptos)
 - [Comandos de setup y ciclo de vida](#comandos-de-setup-y-ciclo-de-vida)
-  - [`init`](#init) · [`up`](#up) · [`down`](#down) · [`status`](#status) · [`claude`](#claude) · [`doctor`](#doctor) · [`prompt`](#prompt)
+  - [`init`](#init) · [`up`](#up) · [`down`](#down) · [`status`](#status) · [`claude`](#claude) · [`doctor`](#doctor) · [`prompt`](#prompt) · [`remote`](#remote)
 - [Registry](#registry)
   - [`registry start`](#registry-start) · [`registry stop`](#registry-stop) · [`registry status`](#registry-status)
 - [MCP](#mcp)
@@ -194,6 +194,24 @@ Orden de resolución: `$AGENT_BRIDGE_PROMPT_TEMPLATE` → `${XDG_CONFIG_HOME:-~/
 
 Siempre se conservan dos cosas: si la plantilla no tiene `{{instructions}}`, se agregan al final (sin la llamada prellenada las respuestas no llegan), y si no aparece la marca, se antepone la línea de título (la parte de terminal del plugin de OpenCode la busca). Los `<!-- comentarios -->` se eliminan antes de mandar el prompt, y los placeholders que aparezcan dentro del mensaje del par nunca se expanden.
 
+### `remote`
+
+Apunta todos los agentes de esta máquina a un registry compartido con otras. Guía completa: [Registry compartido entre máquinas](./network-hub.md).
+
+```
+oab remote set <url> [--token-file <path>]
+oab remote show
+oab remote clear
+```
+
+| Subcomando | Qué hace |
+| :--- | :--- |
+| `set <url>` | Guarda la URL y el token en `~/.config/open-agent-bridge/remote.json` (0600). Pide el token sin mostrarlo; también lo lee de `--token-file` o de stdin. Al terminar prueba la conexión. |
+| `show` | Muestra el registry en uso, si hay token (nunca su valor), si el registry responde y si acepta el token. Avisa si la URL remota es `http://`. |
+| `clear` | Borra `remote.json`; se vuelve al registry local. |
+
+Orden de resolución: `--registry-url` → `$AGENT_BRIDGE_REGISTRY_URL` y `$AGENT_BRIDGE_TOKEN` → `remote.json` → `http://localhost:4999`. Con un registry remoto que no responde, ningún comando levanta uno local en su lugar.
+
 ---
 
 ## Registry
@@ -210,6 +228,11 @@ oab registry start [options]
 | :--- | :--- | :--- |
 | `-p, --port <number>` | `4999` | Puerto. |
 | `-d, --daemon` | — | Corre detached en background y retorna de inmediato. |
+| `--host <address>` | `localhost` | Dirección en la que escucha. Cualquier otra exige un token; sin él no arranca. |
+| `--token-file <path>` | — | Archivo con el token que deben presentar los clientes (`Authorization: Bearer`). Alternativa: `$AGENT_BRIDGE_TOKEN`. |
+| `--public-url <url>` | — | URL con la que otras máquinas llegan al registry; se usa en las agent cards del gateway A2A. |
+
+Ver [Registry compartido entre máquinas](./network-hub.md).
 
 ### `registry stop`
 
@@ -640,7 +663,10 @@ oab dashboard [options]
 | `AGENT_BRIDGE_PROJECT` | cwd | Proyecto con el que se asocia la sesión del cliente MCP. Lo inyecta `oab` en `.mcp.json`. |
 | `AGENT_BRIDGE_IDENTITY` | `global` | Namespace de canal. Lo inyecta `oab` cuando la identity no es `global`. |
 | `AGENT_BRIDGE_PROMPT_TEMPLATE` | — | Plantilla del prompt para la sesión o el agente que se lance con ella; tiene prioridad sobre `~/.config/open-agent-bridge/prompt.md` (ver [`prompt`](#prompt)). |
-| `XDG_CONFIG_HOME` | `~/.config` | Dónde se busca `open-agent-bridge/prompt.md`. |
+| `AGENT_BRIDGE_REGISTRY_URL` | `http://localhost:4999` | Registry al que se conecta todo lo que se lance con ella; tiene prioridad sobre `remote.json` (ver [`remote`](#remote)). |
+| `AGENT_BRIDGE_TOKEN` | — | Token del registry. En `registry start`, el que se exige; en los clientes, el que se presenta. |
+| `AGENT_BRIDGE_HOST` | hostname | Nombre con el que esta máquina aparece ante las demás en un registry compartido. |
+| `XDG_CONFIG_HOME` | `~/.config` | Dónde se buscan `open-agent-bridge/prompt.md` y `open-agent-bridge/remote.json`. |
 | `ANTHROPIC_API_KEY` | — | Requerida por el backend de Claude (`start --claude`) para skills como `code-review`/`claude-execute`. |
 
 Las flags `--identity` y `--project` de los comandos tienen prioridad sobre estas variables.

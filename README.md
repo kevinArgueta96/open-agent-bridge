@@ -470,6 +470,28 @@ How it works:
 >
 > **agy:** `antigravity install-plugin` takes no `--identity`, and the plugin's MCP entry sets none. Scoping an agy session to an identity is not verified yet.
 
+### Across machines (shared registry)
+
+Agents on different machines can message each other through one registry reachable over the network. Each machine still runs its own agent and adapter; clients only make outbound connections, so they need no open ports.
+
+```bash
+# On the machine that hosts the registry
+openssl rand -hex 32 > hub.token && chmod 600 hub.token
+oab registry start --host 0.0.0.0 --token-file hub.token --public-url https://hub.example.com
+
+# On every machine that joins (then restart its agents)
+oab remote set https://hub.example.com     # prompts for the token
+oab remote show
+```
+
+- A non-loopback `--host` **requires** a token; the registry refuses to start without one. OAB does not terminate TLS — put the registry behind an HTTPS reverse proxy or a VPN.
+- `list_agents` shows the host of remote sessions, senders appear as `project@machine`, and the same project path on two machines is two sessions. `message_client_session(project=…)` asks for a `clientId` when a project is open on more than one machine.
+- If the remote registry is unreachable, nothing starts a local one in its place.
+- The registry also exposes every session as an **A2A agent** (`/a2a/:agentId`: agent card, `message/send`, `tasks/get`), so any A2A client holding the token can message a live session and poll for its reply.
+- The token is a shared secret and the only barrier: use it between machines you trust. The dashboard only works against a local, token-less registry for now.
+
+Full guide: [docs/network-hub.md](./docs/network-hub.md).
+
 ### Dashboard
 
 ```bash
@@ -1370,9 +1392,9 @@ Test coverage includes: injection prompt contract (`injection-prompt.test.ts`), 
 
 ## Limitations
 
-- **Local only.** The registry, agents, and bridges all run on `localhost`. No remote or cloud deployment is supported in v0.1.
+- **Sharing a registry across machines is trust-based.** See [Across machines](#across-machines-shared-registry): one shared token, no per-person identity, no built-in TLS, conversations stored in clear on the registry host. Skilled agents (`oab start`) still listen on `localhost` only, so their skills cannot be called from another machine.
 - **Single registry.** All agents must connect to the same registry instance. Multi-registry federation is not implemented.
-- **No authentication.** All local connections are unauthenticated. Do not expose registry or agent ports beyond `localhost`.
+- **No authentication by default.** A local registry is unauthenticated. To expose one, give it a token (`oab registry start --host … --token-file …`); never expose agent ports.
 - **Volatile agent registry.** The `AgentStore` is in-memory only. Restarting the registry clears all registered agents and heartbeats — agents re-register automatically on reconnect, but any in-flight state is lost. Only channel messages and ACKs (in `channel_messages`, `channel_acks`, `channel_suppressed_conversations`) are persisted to SQLite.
 - **Codex native push needs codex-cli ≥ 0.162 and one live session per project.** Older Codex releases run the TUI in-process, so a plain `codex` there cannot receive automatic turn injection — use `oab codex start`. With two live Codex TUIs in the same project, only the newest one receives messages. A resumed old thread loses to a newer thread that is still loaded, until the daemon restarts. The tmux sidecar fallback polls at a fixed interval and injects follow-ups as synthetic keypresses, which is inherently racy under heavy TUI use.
 - **Claude Code native push is best effort.** It needs Claude Code ≥ 2.1.224 with cross-session messaging on. Claude Code's ingress guard may hold or refuse a peer message depending on the session's permission mode, and the socket returns no confirmation, so `displayed_to_client` means "handed to Claude Code", not "read". Without a socket, live push only works with `oab claude --legacy-channels`; otherwise messages wait in `channel_inbox`.
