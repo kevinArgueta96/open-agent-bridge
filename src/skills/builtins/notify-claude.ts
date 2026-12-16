@@ -18,7 +18,7 @@ const inputSchema = z.object({
   expectsResponse: z.boolean().optional().default(false).describe("Whether the sender expects a reply"),
   responseTimeoutMs: z.number().optional().default(300000).describe("How long to wait for a reply before expiring"),
   meta: z
-    .record(z.unknown())
+    .record(z.string(), z.unknown())
     .optional()
     .describe("Optional metadata to attach (e.g. skill name, task context)"),
 });

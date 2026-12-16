@@ -5,7 +5,7 @@ import type { SkillContext } from "../../types/skills.js";
 
 const inputSchema = z.object({
   template: z.string().describe("Prompt template with {{variable}} placeholders"),
-  variables: z.record(z.string()).optional().default({}).describe("Variables to inject"),
+  variables: z.record(z.string(), z.string()).optional().default({}).describe("Variables to inject"),
   context: z.string().optional().describe("Additional context to prepend"),
   instruction: z
     .string()
