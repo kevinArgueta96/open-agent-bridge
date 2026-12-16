@@ -1,18 +1,20 @@
-# Desarrollo
+# Development
 
-## Requisitos
+> 🌐 **English** · [Español](./development.es.md)
+
+## Requirements
 
 - Node.js `>=22`
 - `pnpm`
 
-## Instalación para desarrollo
+## Development install
 
 ```bash
 pnpm install
 cd dashboard && pnpm install
 ```
 
-## Layout del repositorio
+## Repository layout
 
 ```text
 src/
@@ -28,23 +30,23 @@ dist/
 PLAN.md
 ```
 
-## Flujo recomendado
+## Recommended workflow
 
 ### Backend
 
-Arrancar el registry:
+Start the registry:
 
 ```bash
 pnpm run dev -- registry start
 ```
 
-Arrancar un agente:
+Start an agent:
 
 ```bash
 pnpm run dev -- start .
 ```
 
-Probar operación:
+Try it out:
 
 ```bash
 pnpm run dev -- list
@@ -65,9 +67,9 @@ pnpm run dev:dashboard
 pnpm run build
 ```
 
-Salida:
+Output:
 
-- TypeScript compilado a `dist/`
+- TypeScript compiled to `dist/`
 
 ### Dashboard
 
@@ -75,67 +77,67 @@ Salida:
 pnpm run build:dashboard
 ```
 
-Salida:
+Output:
 
-- Vite build en `dashboard/dist/`
+- Vite build in `dashboard/dist/`
 
-### Build combinado
+### Combined build
 
 ```bash
 pnpm run build:all
 ```
 
-Acciones:
+Actions:
 
-1. compila backend
-2. compila dashboard
-3. copia `dashboard/dist` a `dist/dashboard`
+1. builds the backend
+2. builds the dashboard
+3. copies `dashboard/dist` to `dist/dashboard`
 
-## Exportaciones públicas
+## Public exports
 
-Desde [`src/index.ts`](/Users/kevin/Documents/dev_projects/open-agent-bridge/src/index.ts):
+From [`src/index.ts`](../src/index.ts):
 
-- servidores: `AgentServer`, `RegistryServer`
-- clientes: `A2AClient`, `RegistryClient`
+- servers: `AgentServer`, `RegistryServer`
+- clients: `A2AClient`, `RegistryClient`
 - MCP: `McpAgentBridge`
 - skills: `BaseSkill`, `SkillRegistry`, `StateGraph`, `CompiledGraph`, builtin skills
-- tipos: A2A, JSON-RPC, skills y mensajes internos
+- types: A2A, JSON-RPC, skills and internal messages
 
-## Detección de proyecto
+## Project detection
 
-El agente detecta proyectos por presencia de:
+The agent detects projects by the presence of:
 
 - `package.json` -> `node`
 - `Cargo.toml` -> `rust`
 - `go.mod` -> `go`
-- `pyproject.toml` o `setup.py` -> `python`
-- `pom.xml` o `build.gradle` -> `java`
+- `pyproject.toml` or `setup.py` -> `python`
+- `pom.xml` or `build.gradle` -> `java`
 
-Si no detecta nada:
+If it detects nothing:
 
-- tipo `unknown`
-- nombre basado en el directorio
+- type `unknown`
+- name based on the directory
 
-## Consideraciones de mantenimiento
+## Maintenance considerations
 
-- `RegistryServer` usa estado en memoria; reinicios limpian registro de agentes.
-- Las tasks tambien viven en memoria dentro de cada `TaskStore`.
-- `dashboard/dist` es un artefacto importante si se quiere servir UI desde el registry.
-- `dist/` y `dashboard/dist/` ya existen en este repositorio; al documentar no asumir que siempre estan actualizados.
+- `RegistryServer` uses in-memory state; restarts clear the agent registry.
+- Tasks also live in memory inside each `TaskStore`.
+- `dashboard/dist` is an important artifact if you want to serve the UI from the registry.
+- `dist/` and `dashboard/dist/` already exist in this repository; when documenting, do not assume they are always up to date.
 
-## Limitaciones técnicas visibles
+## Visible technical limitations
 
-- `A2AClient.sendTaskSubscribe()` y el flujo SSE asociado aun tienen TODOs.
-- `StateGraph` no cubre todos los casos de ejecución de grafos complejos.
-- No hay tests automatizados dentro del repo hoy; la verificación actual es por builds y pruebas manuales.
-- No hay autenticación, autorización ni persistencia.
+- `A2AClient.sendTaskSubscribe()` and the associated SSE flow still have TODOs.
+- `StateGraph` does not cover every case of complex graph execution.
+- There are no automated tests in the repo today; current verification is through builds and manual testing.
+- There is no authentication, authorization or persistence.
 
-## Checklist de verificación manual
+## Manual verification checklist
 
-- `pnpm run build` en la raíz
+- `pnpm run build` at the root
 - `cd dashboard && pnpm run build`
 - `pnpm run dev -- registry start`
 - `pnpm run dev -- start .`
 - `pnpm run dev -- list`
 - `pnpm run dev -- ask <agent> "project info"`
-- abrir `http://localhost:4999/dashboard` si el dashboard fue compilado
+- open `http://localhost:4999/dashboard` if the dashboard was built

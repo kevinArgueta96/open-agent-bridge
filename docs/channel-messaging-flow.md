@@ -1,5 +1,7 @@
 # Channel messaging flow
 
+> 🌐 **English** · [Español](./channel-messaging-flow.es.md)
+
 How a message travels from the LLM's tool call through the MCP adapter, the registry, and into another agent's inbox.
 
 This document covers the end-to-end path of `message_client_session` (and its sibling `reply`) — the tools an agent uses to push a message into another agent's channel inbox via `open-agent-bridge`.

@@ -11,6 +11,8 @@
 
 On one machine out of the box, or **across machines** through a shared registry: a Claude Code session on your laptop can message a Codex session on your desktop. See [Across machines](#across-machines-shared-registry).
 
+📚 **Guides** (English · [Español](./docs/architecture.es.md) — every guide has an `.es.md` twin): [Architecture](./docs/architecture.md) · [CLI reference](./docs/cli-reference.md) · [CLI and operations](./docs/cli-and-operations.md) · [A2A and HTTP API](./docs/a2a-and-api.md) · [Channel messaging flow](./docs/channel-messaging-flow.md) · [Channel reliability](./docs/channel-reliability.md) · [Sharing a registry across machines](./docs/network-hub.md) · [Skills](./docs/skills.md) · [Dashboard](./docs/dashboard.md) · [Development](./docs/development.md).
+
 `open-agent-bridge` is a local communication hub for AI agents. It provides service discovery, bidirectional messaging, and MCP tool exposure so that Claude Code, Codex, OpenCode, pi, and Google Antigravity CLI (`agy`) running in separate projects can delegate tasks, exchange context, and coordinate work without leaving the local machine. A message from one agent starts a new turn in the other's live session, and the answer comes back the same way.
 
 Sessions can be **scoped by `--identity`**: every launcher accepts an identity namespace, and agents only see channel messages from peers sharing the same namespace (default `global`). This gives each ticket/agent its own private inbox.
@@ -1267,7 +1269,7 @@ Activated based on files found in the project root at startup.
 
 ## CLI reference
 
-> 📖 **Full command reference:** [`docs/cli-reference.md`](docs/cli-reference.md) — every command, option, default, and recipe. The table below is a summary.
+> 📖 **Full command reference:** [`docs/cli-reference.md`](docs/cli-reference.md) ([Español](docs/cli-reference.es.md)) — every command, option, default, and recipe. The table below is a summary.
 
 Once installed globally, run `oab <command>` (or `open-agent-bridge <command>`). From a source checkout, `pnpm run dev -- <command>` also works.
 

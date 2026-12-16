@@ -1,17 +1,19 @@
 # Skills
 
-## Resumen
+> 🌐 **English** · [Español](./skills.es.md)
 
-Las skills builtin se registran en `createDefaultRegistry()` y representan las capacidades operativas por defecto de un agente.
+## Overview
 
-Referencias:
+The builtin skills are registered in `createDefaultRegistry()` and represent the default operational capabilities of an agent.
 
-- [`src/skills/index.ts`](/Users/kevin/Documents/dev_projects/open-agent-bridge/src/skills/index.ts)
-- [`src/skills/framework.ts`](/Users/kevin/Documents/dev_projects/open-agent-bridge/src/skills/framework.ts)
+References:
+
+- [`src/skills/index.ts`](../src/skills/index.ts)
+- [`src/skills/framework.ts`](../src/skills/framework.ts)
 
 ## Framework
 
-Cada skill extiende `BaseSkill` y define:
+Each skill extends `BaseSkill` and defines:
 
 - `id`
 - `name`
@@ -20,7 +22,7 @@ Cada skill extiende `BaseSkill` y define:
 - `inputSchema`
 - `execute(input, context)`
 
-`SkillRegistry` provee:
+`SkillRegistry` provides:
 
 - `register(skill)`
 - `get(id)`
@@ -30,16 +32,16 @@ Cada skill extiende `BaseSkill` y define:
 
 ## `file-search`
 
-Propósito:
+Purpose:
 
-- buscar archivos por glob dentro del proyecto
+- search for files by glob inside the project
 
 Input:
 
-- `pattern`: glob obligatorio
-- `rootDir`: opcional
-- `ignore`: opcional, con defaults
-- `limit`: opcional, default `100`
+- `pattern`: required glob
+- `rootDir`: optional
+- `ignore`: optional, with defaults
+- `limit`: optional, default `100`
 
 Output:
 
@@ -48,7 +50,7 @@ Output:
 - `truncated`
 - `rootDir`
 
-Ejemplo:
+Example:
 
 ```json
 {
@@ -57,21 +59,21 @@ Ejemplo:
 }
 ```
 
-Caso de uso:
+Use case:
 
-- listar controladores, rutas, DTOs, configs o scripts dentro de un proyecto remoto
+- list controllers, routes, DTOs, configs or scripts inside a remote project
 
 ## `endpoint-find`
 
-Propósito:
+Purpose:
 
-- detectar endpoints y rutas declaradas en el codigo
+- detect endpoints and routes declared in the code
 
 Input:
 
-- `rootDir`: opcional
+- `rootDir`: optional
 - `framework`: `auto | express | nestjs | fastapi | spring | hono | fastify`
-- `query`: opcional
+- `query`: optional
 
 Output:
 
@@ -85,15 +87,15 @@ Output:
 - `count`
 - `query`
 
-Frameworks o patrones cubiertos hoy:
+Frameworks or patterns covered today:
 
 - Express / router style
 - NestJS decorators
 - FastAPI decorators
 - Spring mappings
-- algunos patrones tipo Gin/Go
+- some Gin/Go-style patterns
 
-Ejemplo:
+Example:
 
 ```json
 {
@@ -102,24 +104,24 @@ Ejemplo:
 }
 ```
 
-Uso típico:
+Typical use:
 
-- ubicar rapidamente rutas HTTP por palabra clave
-- inspeccionar proyectos de otros agentes sin abrir manualmente cada archivo
+- quickly locate HTTP routes by keyword
+- inspect other agents' projects without manually opening each file
 
 ## `code-query`
 
-Propósito:
+Purpose:
 
-- buscar texto o regex en archivos de codigo
+- search for text or regex in code files
 
 Input:
 
-- `query`: texto o regex
-- `fileGlob`: opcional, default `**/*`
-- `rootDir`: opcional
-- `maxResults`: opcional, default `50`
-- `caseSensitive`: opcional, default `false`
+- `query`: text or regex
+- `fileGlob`: optional, default `**/*`
+- `rootDir`: optional
+- `maxResults`: optional, default `50`
+- `caseSensitive`: optional, default `false`
 
 Output:
 
@@ -131,13 +133,13 @@ Output:
 - `truncated`
 - `query`
 
-Comportamiento relevante:
+Relevant behavior:
 
-- intenta compilar `query` como regex
-- si falla, la trata como string literal escapado
-- ignora binarios y lockfiles
+- tries to compile `query` as a regex
+- if that fails, treats it as an escaped literal string
+- ignores binaries and lockfiles
 
-Ejemplo:
+Example:
 
 ```json
 {
@@ -149,9 +151,9 @@ Ejemplo:
 
 ## `prompt-execute`
 
-Propósito:
+Purpose:
 
-- renderizar un prompt template con placeholders `{{variable}}`
+- render a prompt template with `{{variable}}` placeholders
 
 Input:
 
@@ -167,7 +169,7 @@ Output:
 - `variablesMissing`
 - `renderedLength`
 
-Ejemplo:
+Example:
 
 ```json
 {
@@ -180,34 +182,34 @@ Ejemplo:
 }
 ```
 
-Uso típico:
+Typical use:
 
-- preparar prompts reusables para delegación entre agentes
-- construir instrucciones con contexto ya interpolado
+- prepare reusable prompts for delegation between agents
+- build instructions with context already interpolated
 
-## Inferencia automática de skill
+## Automatic skill inference
 
-Si `tasks/send` no recibe `metadata.skillId`, el router intenta inferir una skill a partir del mensaje:
+If `tasks/send` does not receive `metadata.skillId`, the router tries to infer a skill from the message:
 
-- contiene `endpoint`, `route` o `api` -> `endpoint-find`
-- contiene `search`, `find` o `grep` -> `code-query`
-- contiene `file` o `list` -> `file-search`
-- contiene `prompt` o `template` -> `prompt-execute`
+- contains `endpoint`, `route` or `api` -> `endpoint-find`
+- contains `search`, `find` or `grep` -> `code-query`
+- contains `file` or `list` -> `file-search`
+- contains `prompt` or `template` -> `prompt-execute`
 
-Si no detecta ninguna:
+If it detects none:
 
-- la tarea completa con una respuesta por defecto de info del proyecto
-- no ejecuta ninguna skill
+- the task completes with a default response containing project info
+- it does not execute any skill
 
 ## StateGraph
 
-El paquete tambien exporta `StateGraph` y `CompiledGraph` como primitives inspiradas en LangGraph.
+The package also exports `StateGraph` and `CompiledGraph` as primitives inspired by LangGraph.
 
-Estado actual:
+Current state:
 
-- permite nodos, edges y conditional edges
-- soporta `invoke()` y `stream()`
-- mergea estado mediante reducers
-- no implementa un runtime completo para convergencia compleja o fan-in robusto
+- allows nodes, edges and conditional edges
+- supports `invoke()` and `stream()`
+- merges state through reducers
+- does not implement a complete runtime for complex convergence or robust fan-in
 
-Documenta esto como utilidad experimental, no como subsistema maduro.
+Document this as an experimental utility, not as a mature subsystem.
