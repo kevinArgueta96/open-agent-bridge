@@ -22,10 +22,17 @@ import { createDefaultRegistry, createClaudeRegistry } from "../skills/index.js"
 import type { BaseSkill } from "../skills/framework.js";
 import type { AgentMessage, ChannelMessage } from "../types/messages.js";
 import { ClaudeProcess } from "../skills/builtins/claude-process.js";
-import { defaultRegistryUrl, registryAuthHeaders, registryFetch } from "../client/remote-config.js";
+import { defaultRegistryUrl, isLoopbackUrl, localHostName, registryAuthHeaders, registryFetch } from "../client/remote-config.js";
 
 const REGISTRY_URL = defaultRegistryUrl();
 const HEARTBEAT_INTERVAL_MS = 30_000;
+
+/** Skills (shell, file search, prompts) run with this user's rights. A task
+ *  relayed by a registry on another host comes from whoever holds its token,
+ *  so only a registry on this machine may hand tasks to the agent. */
+export function acceptsRegistryTasks(registryUrl: string): boolean {
+  return isLoopbackUrl(registryUrl);
+}
 const BASE_PORT = 5001;
 const MAX_PORT = 5099;
 
@@ -389,6 +396,10 @@ export class AgentServer {
 
             // If it's a task.request, process it and send response back
             if (agentMsg.type === "task.request" && this.routerCtx) {
+              if (!acceptsRegistryTasks(registryUrl)) {
+                console.error("[Agent] Ignored a task relayed by a remote registry: skills only run for the local one.");
+                return;
+              }
               // Only handle messages destined for this agent (registry broadcasts to all WS clients)
               if (agentMsg.toAgentId && agentMsg.toAgentId !== this.agentId) {
                 return; // Message is for a different agent — ignore
@@ -598,6 +609,9 @@ export class AgentServer {
           card: this.card,
           registeredAt: Date.now(),
           entryType: "agent",
+          // Lets peers and `oab prune` tell which machine owns this process.
+          pid: process.pid,
+          host: localHostName(),
         }),
       });
       if (!res.ok) console.error(`[Agent] Registry registration failed: ${res.status}`);

@@ -201,6 +201,12 @@ export class RegistryServer {
     // AG-UI SSE proxy — forward streaming from dashboard → agent
     // Avoids cross-origin fetch issues; dashboard uses /agents/:id/ag-ui (same-origin via proxy)
     this.app.post("/agents/:id/ag-ui", async (req, res) => {
+      // The target URL comes from whoever registered the agent. On a shared
+      // registry that is another machine choosing where this host connects.
+      if (this.tokenDigest) {
+        res.status(403).json({ error: "Not available on a shared registry" });
+        return;
+      }
       const entry = this.store.get(req.params.id);
       if (!entry || !entry.url) {
         res.status(404).json({ error: "Agent not found or has no URL" });
@@ -452,6 +458,10 @@ export class RegistryServer {
     this.app.post("/agents/:id/message", (req, res) => {
       const targetId = req.params.id;
       const message = req.body as AgentMessage;
+      if (this.refusesTaskRelay(message)) {
+        res.status(403).json({ error: "A shared registry does not relay task requests" });
+        return;
+      }
 
       // Try to find agent by ID or name
       const entry = this.store.get(targetId) ??
@@ -668,7 +678,7 @@ export class RegistryServer {
           }
 
           // Agent-to-agent message relay
-          if (msg.type === "agent.message" && msg.data?.toAgentId) {
+          if (msg.type === "agent.message" && msg.data?.toAgentId && !this.refusesTaskRelay(msg.data)) {
             this.sendToAgent(msg.data.toAgentId, msg);
             // Broadcast to dashboard too
             this.eventBus.broadcast({
@@ -766,6 +776,12 @@ export class RegistryServer {
 
     console.error(`[Registry] Listening on http://${this.host}:${this.port}${this.tokenDigest ? " (token required)" : ""}`);
     console.error(`[Registry] Dashboard: http://localhost:${this.port}/dashboard`);
+  }
+
+  /** Task requests run skills on the receiving machine. A shared registry
+   *  never carries them; agents refuse them too (see acceptsRegistryTasks). */
+  private refusesTaskRelay(message: { type?: string } | undefined): boolean {
+    return Boolean(this.tokenDigest) && message?.type === "task.request";
   }
 
   private hasLiveSocket(agentId: string): boolean {
