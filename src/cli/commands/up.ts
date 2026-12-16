@@ -12,6 +12,7 @@ import {
   isPidAlive,
   DEFAULT_REGISTRY_PORT,
 } from "../lib/runtime.js";
+import { defaultRegistryUrl, isLoopbackUrl, isSharedRegistry } from "../../client/remote-config.js";
 
 export function registerUpCommand(program: Command): void {
   program
@@ -20,6 +21,12 @@ export function registerUpCommand(program: Command): void {
     .option("-p, --port <number>", "Registry port", String(DEFAULT_REGISTRY_PORT))
     .action(async (options) => {
       const port = Number(options.port);
+      const remote = defaultRegistryUrl();
+      if (isSharedRegistry(remote)) {
+        console.log(chalk.yellow("!") + ` This machine uses the shared registry at ${remote}; nothing to start here.`);
+        console.log(chalk.dim("  Check it with: oab remote show   ·   Go back to a local registry: oab remote clear"));
+        return;
+      }
       try {
         const { alreadyRunning, pid } = await startDaemon({ port });
         if (alreadyRunning) {
@@ -53,14 +60,14 @@ export function registerUpCommand(program: Command): void {
   program
     .command("status")
     .description("Show registry health, connected agents, and .mcp.json presence")
-    .option("--registry-url <url>", "Registry URL", `http://localhost:${DEFAULT_REGISTRY_PORT}`)
+    .option("--registry-url <url>", "Registry URL", defaultRegistryUrl())
     .action(async (options) => {
       const client = new RegistryClient(options.registryUrl);
       const up = await client.isAvailable();
 
       if (!up) {
         console.log(chalk.red("✗") + " Registry: down" + chalk.dim(`  (${options.registryUrl})`));
-        console.log(chalk.dim("  Start it with: oab up"));
+        console.log(chalk.dim(isLoopbackUrl(options.registryUrl) ? "  Start it with: oab up" : "  It runs on another machine: check the network, then `oab remote show`"));
         return;
       }
 

@@ -22,9 +22,17 @@ import { createDefaultRegistry, createClaudeRegistry } from "../skills/index.js"
 import type { BaseSkill } from "../skills/framework.js";
 import type { AgentMessage, ChannelMessage } from "../types/messages.js";
 import { ClaudeProcess } from "../skills/builtins/claude-process.js";
+import { defaultRegistryUrl, isSharedRegistry, localHostName, registryAuthHeaders, registryFetch } from "../client/remote-config.js";
 
-const REGISTRY_URL = "http://localhost:4999";
+const REGISTRY_URL = defaultRegistryUrl();
 const HEARTBEAT_INTERVAL_MS = 30_000;
+
+/** Skills (shell, file search, prompts) run with this user's rights. A task
+ *  relayed by a registry on another host comes from whoever holds its token,
+ *  so only a registry on this machine may hand tasks to the agent. */
+export function acceptsRegistryTasks(registryUrl: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  return !isSharedRegistry(registryUrl, env);
+}
 const BASE_PORT = 5001;
 const MAX_PORT = 5099;
 
@@ -91,7 +99,7 @@ export class AgentServer {
     const registryUrl = this.options.registryUrl ?? REGISTRY_URL;
 
     const postTaskUpdate = (event: TaskUpdateEvent): void => {
-      fetch(`${registryUrl}/events`, {
+      registryFetch(`${registryUrl}/events`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -363,7 +371,7 @@ export class AgentServer {
   private connectToRegistry(registryUrl: string): void {
     const wsUrl = registryUrl.replace(/^http/, "ws") + "/ws";
     try {
-      const ws = new WebSocket(wsUrl);
+      const ws = new WebSocket(wsUrl, { headers: registryAuthHeaders(registryUrl) });
 
       ws.on("open", () => {
         console.error(`[Agent] WebSocket connected to registry at ${wsUrl}`);
@@ -388,6 +396,10 @@ export class AgentServer {
 
             // If it's a task.request, process it and send response back
             if (agentMsg.type === "task.request" && this.routerCtx) {
+              if (!acceptsRegistryTasks(registryUrl)) {
+                console.error("[Agent] Ignored a task relayed by a remote registry: skills only run for the local one.");
+                return;
+              }
               // Only handle messages destined for this agent (registry broadcasts to all WS clients)
               if (agentMsg.toAgentId && agentMsg.toAgentId !== this.agentId) {
                 return; // Message is for a different agent — ignore
@@ -582,7 +594,7 @@ export class AgentServer {
   ): Promise<void> {
     const registryUrl = this.options.registryUrl ?? REGISTRY_URL;
     try {
-      const res = await fetch(`${registryUrl}/agents`, {
+      const res = await registryFetch(`${registryUrl}/agents`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -597,6 +609,9 @@ export class AgentServer {
           card: this.card,
           registeredAt: Date.now(),
           entryType: "agent",
+          // Lets peers and `oab prune` tell which machine owns this process.
+          pid: process.pid,
+          host: localHostName(),
         }),
       });
       if (!res.ok) console.error(`[Agent] Registry registration failed: ${res.status}`);
@@ -608,7 +623,7 @@ export class AgentServer {
   private async sendHeartbeat(status: "alive" | "shutting-down" = "alive"): Promise<void> {
     const registryUrl = this.options.registryUrl ?? REGISTRY_URL;
     try {
-      await fetch(`${registryUrl}/agents/${this.agentId}/heartbeat`, {
+      await registryFetch(`${registryUrl}/agents/${this.agentId}/heartbeat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ agentId: this.agentId, timestamp: Date.now(), status }),
@@ -621,7 +636,7 @@ export class AgentServer {
   private async deregisterFromRegistry(): Promise<void> {
     const registryUrl = this.options.registryUrl ?? REGISTRY_URL;
     try {
-      await fetch(`${registryUrl}/agents/${this.agentId}`, { method: "DELETE" });
+      await registryFetch(`${registryUrl}/agents/${this.agentId}`, { method: "DELETE" });
     } catch {
       // Ignore
     }

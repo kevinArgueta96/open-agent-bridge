@@ -9,6 +9,7 @@ import { ChannelTransport } from "./channel-transport.js";
 import { RegistryClient } from "./registry-client.js";
 import { readCurrentCodexSession } from "./codex-session-files.js";
 import { discoverCodexPaneForProject, getTmuxPaneInfo, isInteractiveCodexPane } from "./codex-runtime-discovery.js";
+import { defaultRegistryUrl } from "./remote-config.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -67,7 +68,7 @@ export class CodexTmuxBridgeService {
   private stopped = false;
 
   constructor(private readonly options: CodexTmuxBridgeOptions) {
-    const registryUrl = options.registryUrl ?? "http://localhost:4999";
+    const registryUrl = options.registryUrl ?? defaultRegistryUrl();
     this.registry = new RegistryClient(registryUrl);
     this.channelTransport = new ChannelTransport({ registryUrl });
     this.statePath = join(options.projectPath, ".open-agent-bridge", "codex-tmux-sidecar-state.json");

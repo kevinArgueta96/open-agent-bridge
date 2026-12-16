@@ -14,6 +14,7 @@ import { collectPendingForClient } from "../../client/antigravity-pending.js";
 import { AntigravityLsBridgeService } from "../../client/antigravity-ls-bridge-service.js";
 import { lsTargetFromEnv, readAgyConversation, writeAgyConversation } from "../../client/antigravity-ls-client.js";
 import { RegistryClient } from "../../client/registry-client.js";
+import { defaultRegistryUrl } from "../../client/remote-config.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -146,7 +147,7 @@ export function registerAntigravityCommand(program: Command): void {
     .command("hook-stop")
     .description("Stop hook: deliver pending channel messages and force agy to continue")
     .option("--project <path>", "Workspace path (default: the hook's workspace)")
-    .option("--registry-url <url>", "Registry URL", "http://localhost:4999")
+    .option("--registry-url <url>", "Registry URL", defaultRegistryUrl())
     .option("--client-id <id>", "Explicit Antigravity client session ID")
     .option("--identity <id>", "Channel namespace to resolve the session for (default: global)")
     .action(async (options) => {
@@ -186,7 +187,7 @@ export function registerAntigravityCommand(program: Command): void {
     .command("hook-session-start")
     .description("SessionStart hook: attach live delivery and surface pending channel messages")
     .option("--project <path>", "Workspace path (default: the hook's workspace)")
-    .option("--registry-url <url>", "Registry URL", "http://localhost:4999")
+    .option("--registry-url <url>", "Registry URL", defaultRegistryUrl())
     .option("--client-id <id>", "Explicit Antigravity client session ID")
     .option("--identity <id>", "Channel namespace to resolve the session for (default: global)")
     .action(async (options) => {
@@ -213,7 +214,7 @@ export function registerAntigravityCommand(program: Command): void {
         "`install-plugin` + `attach` instead.",
     )
     .option("--project <path>", "Workspace path", process.cwd())
-    .option("--registry-url <url>", "Registry URL", "http://localhost:4999")
+    .option("--registry-url <url>", "Registry URL", defaultRegistryUrl())
     .option("--identity <id>", "Channel namespace of the agy session (default: global)")
     .option("--client-id <id>", "Explicit Antigravity client session ID")
     .option("--poll-interval-ms <n>", "Polling interval in ms", "2000")

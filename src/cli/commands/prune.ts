@@ -20,12 +20,12 @@
 //   • live     — process on a real tty   → only acted on when targeted or --all
 //   • unknown  — cannot locate a process → deregister only
 import { readFileSync, readdirSync } from "node:fs";
-import { hostname } from "node:os";
 import { createInterface } from "node:readline/promises";
 import type { Command } from "commander";
 import chalk from "chalk";
 import { RegistryClient } from "../../client/registry-client.js";
 import type { RegistryEntry } from "../../types/messages.js";
+import { defaultRegistryUrl, isSharedRegistry, localHostName } from "../../client/remote-config.js";
 
 export type LocalStatus = "dead" | "orphaned" | "live" | "remote";
 
@@ -93,10 +93,14 @@ export function scanLocalOabProcesses(): OabProc[] {
  *  `claimed` holds pids already owned by a pid-stamped entry — excluded from
  *  project-based matching so a live, stamped session isn't attributed to a
  *  separate pid-less (likely stale) entry for the same project. */
-export function resolvePids(entry: RegistryEntry, procs: OabProc[], claimed: Set<number> = new Set()): OabProc[] {
+export function resolvePids(entry: RegistryEntry, procs: OabProc[], claimed: Set<number> = new Set(), shared = false): OabProc[] {
   if (typeof entry.pid === "number") {
     const matched = procs.find((p) => p.pid === entry.pid);
     if (matched) return [matched];
+    // On a shared registry the pid and host of an entry are whatever its
+    // registrant wrote. Only a process this machine's own scan recognises as
+    // an oab session counts; any other pid is not ours to signal.
+    if (shared) return [];
     // Alive but invisible to the /proc scan (non-Linux, or a scan race): we
     // KNOW it's live but cannot inspect its tty. A process we can't inspect
     // must never classify as orphaned (kill-eligible) — report it attached.
@@ -110,9 +114,12 @@ export function claimedPids(agents: RegistryEntry[]): Set<number> {
   return new Set(agents.map((a) => a.pid).filter((p): p is number => typeof p === "number"));
 }
 
-export function classify(entry: RegistryEntry, thisHost: string, procs: OabProc[], claimed: Set<number> = new Set()): LocalStatus {
+export function classify(entry: RegistryEntry, thisHost: string, procs: OabProc[], claimed: Set<number> = new Set(), shared = false): LocalStatus {
   if (entry.host && entry.host !== thisHost) return "remote";
-  const owners = resolvePids(entry, procs, claimed);
+  // Without a host there is no telling whose entry this is: on a shared
+  // registry it is somebody else's until proven local.
+  if (shared && !entry.host) return "remote";
+  const owners = resolvePids(entry, procs, claimed, shared);
   // No live process backing this entry → it is stale. Safe to deregister: a
   // genuinely live session would re-register on its next heartbeat (~30s).
   if (owners.length === 0) return "dead";
@@ -142,10 +149,10 @@ export function registerPruneCommand(program: Command): void {
     .option("--dry-run", "Show what would be pruned without changing anything")
     .option("-y, --yes", "Skip the confirmation prompt before killing live processes")
     .option("--json", "Output the prune plan/result as JSON")
-    .option("--registry-url <url>", "Registry URL", "http://localhost:4999")
+    .option("--registry-url <url>", "Registry URL", defaultRegistryUrl())
     .action(async (targets: string[], options) => {
       const client = new RegistryClient(options.registryUrl);
-      const thisHost = hostname();
+      const thisHost = localHostName();
       const procs = scanLocalOabProcesses();
 
       let agents: RegistryEntry[];
@@ -161,8 +168,9 @@ export function registerPruneCommand(program: Command): void {
 
       const plan = agents
         .map((entry) => {
-          const status = classify(entry, thisHost, procs, claimed);
-          const owners = resolvePids(entry, procs, claimed);
+          const shared = isSharedRegistry(options.registryUrl);
+          const status = classify(entry, thisHost, procs, claimed, shared);
+          const owners = resolvePids(entry, procs, claimed, shared);
           let action: "kill" | "deregister" | null = null;
           let reason = "";
 

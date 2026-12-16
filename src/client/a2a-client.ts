@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { AgentCard, Task, TaskSendParams, TaskStatusUpdateEvent } from "../types/a2a.js";
 import type { JsonRpcRequest, JsonRpcResponse, JsonRpcSuccessResponse } from "../types/jsonrpc.js";
 import { isJsonRpcError } from "../types/jsonrpc.js";
+import { registryFetch } from "./remote-config.js";
 
 export class A2AClient {
   constructor(
@@ -142,7 +143,7 @@ export class A2AClient {
       timestamp: Date.now(),
     };
 
-    const res = await fetch(`${registryUrl}/agents/${targetAgentId}/message`, {
+    const res = await registryFetch(`${registryUrl}/agents/${targetAgentId}/message`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(agentMessage),

@@ -7,6 +7,7 @@ import {
   sendUserCascadeMessage,
 } from "./antigravity-ls-client.js";
 import { RegistryClient } from "./registry-client.js";
+import { defaultRegistryUrl } from "./remote-config.js";
 
 export interface AntigravityLsBridgeOptions {
   projectPath: string;
@@ -48,7 +49,7 @@ export class AntigravityLsBridgeService {
   private stopped = false;
 
   constructor(private readonly options: AntigravityLsBridgeOptions) {
-    this.registry = new RegistryClient(options.registryUrl ?? "http://localhost:4999");
+    this.registry = new RegistryClient(options.registryUrl ?? defaultRegistryUrl());
     this.statePath = join(options.projectPath, ".open-agent-bridge", "antigravity-ls-state.json");
     this.pollIntervalMs = options.pollIntervalMs ?? 2_000;
     this.retryIntervalMs = options.retryIntervalMs ?? 30_000;

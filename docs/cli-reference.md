@@ -1,118 +1,120 @@
-# Referencia del CLI — open-agent-bridge
+# CLI reference — open-agent-bridge
 
-Referencia completa de la interfaz de línea de comandos de `open-agent-bridge`: el hub local de comunicación entre agentes de IA (Claude Code, Codex, OpenCode, pi, Antigravity) sobre MCP + WebSocket.
+> 🌐 **English** · [Español](./cli-reference.es.md)
 
-> El binario se llama `open-agent-bridge`, con el alias corto **`oab`** (idénticos). En esta referencia se usa `oab`. En modo contributor (sin instalación global) el equivalente es `pnpm run dev -- <comando>`.
+Complete reference for the `open-agent-bridge` command-line interface: the local communication hub between AI agents (Claude Code, Codex, OpenCode, pi, Antigravity) over MCP + WebSocket.
+
+> The binary is called `open-agent-bridge`, with the short alias **`oab`** (they are identical). This reference uses `oab`. In contributor mode (no global install) the equivalent is `pnpm run dev -- <command>`.
 
 ---
 
-## Tabla de contenidos
+## Table of contents
 
-- [Instalación](#instalación)
-- [Inicio rápido](#inicio-rápido)
-- [Conceptos](#conceptos)
-- [Comandos de setup y ciclo de vida](#comandos-de-setup-y-ciclo-de-vida)
-  - [`init`](#init) · [`up`](#up) · [`down`](#down) · [`status`](#status) · [`claude`](#claude) · [`doctor`](#doctor) · [`prompt`](#prompt)
+- [Installation](#installation)
+- [Quick start](#quick-start)
+- [Concepts](#concepts)
+- [Setup and lifecycle commands](#setup-and-lifecycle-commands)
+  - [`init`](#init) · [`up`](#up) · [`down`](#down) · [`status`](#status) · [`claude`](#claude) · [`doctor`](#doctor) · [`prompt`](#prompt) · [`remote`](#remote)
 - [Registry](#registry)
   - [`registry start`](#registry-start) · [`registry stop`](#registry-stop) · [`registry status`](#registry-status)
 - [MCP](#mcp)
   - [`mcp config`](#mcp-config) · [`mcp start`](#mcp-start) · [`mcp server`](#mcp-server) · [`mcp status`](#mcp-status)
-- [Agentes y mensajería](#agentes-y-mensajería)
+- [Agents and messaging](#agents-and-messaging)
   - [`start`](#start) · [`list`](#list) · [`health`](#health) · [`ask`](#ask) · [`find`](#find) · [`delegate`](#delegate) · [`broadcast`](#broadcast) · [`prune`](#prune)
-- [Integraciones de cliente](#integraciones-de-cliente)
-  - [Entrega nativa por cliente](#entrega-nativa-por-cliente) · [`codex`](#codex) · [`opencode`](#opencode) · [`pi`](#pi) · [`antigravity`](#antigravity)
+- [Client integrations](#client-integrations)
+  - [Native delivery per client](#native-delivery-per-client) · [`codex`](#codex) · [`opencode`](#opencode) · [`pi`](#pi) · [`antigravity`](#antigravity)
 - [`dashboard`](#dashboard)
-- [Variables de entorno](#variables-de-entorno)
-- [Archivos y estado](#archivos-y-estado)
-- [Puertos](#puertos)
-- [Recetas comunes](#recetas-comunes)
-- [Solución de problemas](#solución-de-problemas)
+- [Environment variables](#environment-variables)
+- [Files and state](#files-and-state)
+- [Ports](#ports)
+- [Common recipes](#common-recipes)
+- [Troubleshooting](#troubleshooting)
 
 ---
 
-## Instalación
+## Installation
 
-Pone `oab` / `open-agent-bridge` en el PATH desde un repo clonado (no se publica a npm todavía).
+Puts `oab` / `open-agent-bridge` on your PATH from a cloned repo (it is not published to npm yet).
 
 ```bash
-# Ruta A — desde cero
+# Route A — from scratch
 git clone <repo-url> && cd open-agent-bridge
 bash bin/install.sh          # pnpm install + build:all + npm install -g .
 oab doctor
 
-# Ruta B — repo ya clonado
+# Route B — repo already cloned
 cd open-agent-bridge
 pnpm install && pnpm run build:all && npm install -g .
 ```
 
-`bin/install.sh` verifica que `oab` quede en el PATH; si no, imprime la línea `export PATH=...` y a qué archivo rc agregarla. **Actualizar:** `git pull && pnpm install && pnpm run build:all && npm install -g .`. Prerrequisitos: Node ≥ 22, pnpm ≥ 9, git. Ver detalle en el [README](../README.md).
+`bin/install.sh` checks that `oab` ends up on your PATH; if it does not, it prints the `export PATH=...` line and which rc file to add it to. **Updating:** `git pull && pnpm install && pnpm run build:all && npm install -g .`. Prerequisites: Node ≥ 22, pnpm ≥ 9, git. See the details in the [README](../README.md).
 
 ---
 
-## Inicio rápido
+## Quick start
 
 ```bash
-cd /ruta/a/tu/proyecto
-oab init                     # wizard: identity + clientes → .mcp.json + registry + plugins
-claude                       # o codex / opencode / pi / agy: los mensajes llegan como turno nuevo en la sesión viva
-oab doctor                   # confirma la entrega nativa de cada cliente
-oab status                   # estado del hub
-oab down                     # apaga el registry cuando termines
+cd /path/to/your/project
+oab init                     # wizard: identity + clients → .mcp.json + registry + plugins
+claude                       # or codex / opencode / pi / agy: messages arrive as a new turn in the live session
+oab doctor                   # confirms native delivery for each client
+oab status                   # hub status
+oab down                     # shuts the registry down when you are done
 ```
 
 ---
 
-## Conceptos
+## Concepts
 
-| Concepto | Qué es |
+| Concept | What it is |
 | :--- | :--- |
-| **Registry** | Hub central HTTP + WebSocket en `:4999`. Descubre agentes, relaya mensajes, persiste conversaciones (SQLite). Todo cliente se conecta a él. |
-| **Identity** | Namespace de canal (`--identity`, default `global`). Sesiones solo ven peers que comparten la misma identity — un muro duro para aislar tickets/agentes concurrentes. |
-| **`.mcp.json`** | Config que le dice a un cliente MCP (p. ej. Claude Code) cómo lanzar el adaptador del bridge. `oab` lo genera/mergea con la identity inyectada. |
-| **Daemon** | El registry puede correr en background (`oab up`), con PID + puerto persistidos en `.open-agent-bridge/registry.json`. Sin terminal dedicada. |
-| **Modo de `.mcp.json`** | `linked` = invoca el binario por nombre (`open-agent-bridge`, requiere instalación global). `local` = `node <dist>/cli/index.js`. Autodetectado según el PATH. |
+| **Registry** | Central HTTP + WebSocket hub on `:4999`. Discovers agents, relays messages, persists conversations (SQLite). Every client connects to it. |
+| **Identity** | Channel namespace (`--identity`, default `global`). Sessions only see peers that share the same identity — a hard wall for isolating concurrent tickets/agents. |
+| **`.mcp.json`** | Config that tells an MCP client (e.g. Claude Code) how to launch the bridge adapter. `oab` generates/merges it with the identity injected. |
+| **Daemon** | The registry can run in the background (`oab up`), with PID + port persisted in `.open-agent-bridge/registry.json`. No dedicated terminal. |
+| **`.mcp.json` mode** | `linked` = invokes the binary by name (`open-agent-bridge`, requires a global install). `local` = `node <dist>/cli/index.js`. Auto-detected from the PATH. |
 
 ---
 
-## Comandos de setup y ciclo de vida
+## Setup and lifecycle commands
 
 ### `init`
 
-Configura un proyecto en un solo paso: detecta el cwd, pregunta identity y clientes (wizard interactivo con `@clack/prompts`), escribe/mergea `.mcp.json`, levanta el registry como daemon, instala la pieza de cada cliente reusando sus instaladores (OpenCode → `opencode install-plugin --project <proyecto>`; pi → `pi install-extension`; Antigravity → `antigravity install-plugin`), registra el MCP en **Codex** vía `codex mcp add` (Codex ignora `.mcp.json` — solo carga servidores desde `~/.codex/config.toml`; el registro es idempotente: hace `remove` antes de `add`), e imprime los próximos pasos por cliente: `claude`, `codex`, `opencode`, `pi` y `agy` a secas.
+Sets up a project in a single step: detects the cwd, asks for the identity and the clients (interactive wizard with `@clack/prompts`), writes/merges `.mcp.json`, starts the registry as a daemon, installs each client's piece by reusing its installers (OpenCode → `opencode install-plugin --project <project>`; pi → `pi install-extension`; Antigravity → `antigravity install-plugin`), registers the MCP in **Codex** via `codex mcp add` (Codex ignores `.mcp.json` — it only loads servers from `~/.codex/config.toml`; the registration is idempotent: it runs `remove` before `add`), and prints the next steps per client: plain `claude`, `codex`, `opencode`, `pi` and `agy`.
 
-`~/.codex/config.toml` es **global**, así que ahí solo va el comando, sin proyecto ni identity: Codex arranca el adapter en el directorio de cada sesión, que ya identifica el proyecto. Una identity distinta de `global` se escribe en el `.codex/config.toml` del proyecto (Codex lo lee si el proyecto es *trusted*). Las versiones anteriores fijaban `AGENT_BRIDGE_PROJECT` en el config global y toda sesión de Codex quedaba registrada como ese proyecto: `oab doctor` lo detecta y volver a correr `oab init --client codex` lo reescribe.
+`~/.codex/config.toml` is **global**, so only the command goes there, with no project or identity: Codex starts the adapter in each session's directory, which already identifies the project. An identity other than `global` is written to the project's `.codex/config.toml` (Codex reads it if the project is *trusted*). Earlier versions pinned `AGENT_BRIDGE_PROJECT` in the global config and every Codex session ended up registered as that project: `oab doctor` detects it, and running `oab init --client codex` again rewrites it.
 
 ```
 oab init [options]
 ```
 
-| Opción | Default | Descripción |
+| Option | Default | Description |
 | :--- | :--- | :--- |
-| `--identity <id>` | `global` | Namespace de canal. Va a `.mcp.json` y, con Codex, al `.codex/config.toml` del proyecto. |
-| `--client <name>` | `[]` | Cliente a configurar: `claude\|codex\|opencode\|antigravity\|pi`. Repetible o separado por comas. |
-| `--project <path>` | cwd | Proyecto sobre el que operar. |
-| `-p, --port <number>` | `4999` | Puerto del registry. |
-| `--mode <mode>` | auto | Modo de `.mcp.json`: `linked` o `local`. Auto: `linked` si `oab` está en PATH. |
-| `-y, --yes` | — | No interactivo: usa flags/defaults sin preguntar (CI/scripting). |
+| `--identity <id>` | `global` | Channel namespace. Goes into `.mcp.json` and, with Codex, into the project's `.codex/config.toml`. |
+| `--client <name>` | `[]` | Client to configure: `claude\|codex\|opencode\|antigravity\|pi`. Repeatable or comma-separated. |
+| `--project <path>` | cwd | Project to operate on. |
+| `-p, --port <number>` | `4999` | Registry port. |
+| `--mode <mode>` | auto | `.mcp.json` mode: `linked` or `local`. Auto: `linked` if `oab` is on the PATH. |
+| `-y, --yes` | — | Non-interactive: uses flags/defaults without asking (CI/scripting). |
 
 ```bash
-oab init                                       # wizard interactivo
-oab init --yes --identity dev --client claude  # no interactivo
+oab init                                       # interactive wizard
+oab init --yes --identity dev --client claude  # non-interactive
 oab init --yes --client claude,codex --identity ticket-42
-oab init --yes --client opencode,pi,antigravity  # instala plugin de OpenCode, extensión de pi y plugin de agy
+oab init --yes --client opencode,pi,antigravity  # installs the OpenCode plugin, the pi extension and the agy plugin
 ```
 
 ### `up`
 
-Levanta el registry en background (idempotente, *health-first*: reusa uno ya corriendo). Persiste `{pid, port}` en `.open-agent-bridge/registry.json`.
+Starts the registry in the background (idempotent, *health-first*: reuses one that is already running). Persists `{pid, port}` in `.open-agent-bridge/registry.json`.
 
 ```
 oab up [options]
 ```
 
-| Opción | Default | Descripción |
+| Option | Default | Description |
 | :--- | :--- | :--- |
-| `-p, --port <number>` | `4999` | Puerto del registry. |
+| `-p, --port <number>` | `4999` | Registry port. |
 
 ```bash
 oab up
@@ -121,7 +123,7 @@ oab up --port 4998
 
 ### `down`
 
-Detiene el registry en background. Lee el puerto persistido, envía `SIGTERM` (con fallback `SIGKILL`) y limpia el archivo de meta. Si encuentra un PID muerto, limpia el archivo stale. Si hay un registry corriendo que **no** fue arrancado como daemon aquí, lo reporta sin matarlo.
+Stops the background registry. Reads the persisted port, sends `SIGTERM` (with a `SIGKILL` fallback) and cleans up the meta file. If it finds a dead PID, it cleans up the stale file. If there is a running registry that was **not** started as a daemon here, it reports it without killing it.
 
 ```bash
 oab down
@@ -129,70 +131,88 @@ oab down
 
 ### `status`
 
-Muestra salud del registry, número de agentes conectados, PID del daemon (si aplica) y presencia de `.mcp.json`.
+Shows the registry's health, the number of connected agents, the daemon PID (if applicable) and whether `.mcp.json` is present.
 
 ```
 oab status [options]
 ```
 
-| Opción | Default | Descripción |
+| Option | Default | Description |
 | :--- | :--- | :--- |
-| `--registry-url <url>` | `http://localhost:4999` | URL del registry a consultar. |
+| `--registry-url <url>` | `http://localhost:4999` | URL of the registry to query. |
 
 ### `claude`
 
-Atajo opcional — con Claude Code ≥ 2.1.224 alcanza con `claude` a secas en un proyecto con `.mcp.json` (o el plugin). Lanza Claude Code totalmente cableado en un comando: asegura el registry (lo arranca si hace falta), escribe `.mcp.json` si falta, setea `AGENT_BRIDGE_IDENTITY`/`AGENT_BRIDGE_PROJECT`, y hace `spawn` de `claude`. La entrega push usa el inbox socket nativo de Claude Code (≥ 2.1.224); el flag `--dangerously-load-development-channels server:open-agent-bridge` solo se agrega en versiones anteriores o con `--legacy-channels`. **No** detiene el registry al salir (es un daemon compartido). Flags desconocidos se pasan tal cual a `claude`.
+Optional shortcut — with Claude Code ≥ 2.1.224, plain `claude` is enough in a project with `.mcp.json` (or the plugin). Launches Claude Code fully wired in one command: makes sure the registry is up (starts it if needed), writes `.mcp.json` if it is missing, sets `AGENT_BRIDGE_IDENTITY`/`AGENT_BRIDGE_PROJECT`, and spawns `claude`. Push delivery uses Claude Code's native inbox socket (≥ 2.1.224); the `--dangerously-load-development-channels server:open-agent-bridge` flag is only added on earlier versions or with `--legacy-channels`. It does **not** stop the registry on exit (it is a shared daemon). Unknown flags are passed through to `claude` as is.
 
 ```
-oab claude [options] [-- <flags de claude>]
+oab claude [options] [-- <claude flags>]
 ```
 
-| Opción | Default | Descripción |
+| Option | Default | Description |
 | :--- | :--- | :--- |
-| `--identity <id>` | `global` | Namespace de canal. |
-| `--project <path>` | cwd | Proyecto. |
-| `-p, --port <number>` | `4999` | Puerto del registry. |
-| `--legacy-channels` | auto (solo CC < 2.1.224) | Agrega `--dangerously-load-development-channels server:open-agent-bridge` (push vía `<channel>`). |
+| `--identity <id>` | `global` | Channel namespace. |
+| `--project <path>` | cwd | Project. |
+| `-p, --port <number>` | `4999` | Registry port. |
+| `--legacy-channels` | auto (only CC < 2.1.224) | Adds `--dangerously-load-development-channels server:open-agent-bridge` (push via `<channel>`). |
 
 ```bash
 oab claude --identity dev
-oab claude --identity ticket-42 --project /ruta/al/proyecto
+oab claude --identity ticket-42 --project /path/to/project
 ```
 
 ### `doctor`
 
-Diagnóstico de entorno (no aborta en el primer fallo): Node ≥ 22, `oab` en PATH, registry alcanzable, `.mcp.json` presente + identity, y binarios de cliente (`claude`/`codex`/`opencode`/`agy`/`pi`, opcionales). Para Claude Code y Codex además informa si su versión tiene **entrega nativa** (Claude Code ≥ 2.1.224 por el inbox socket; codex ≥ 0.162 por el app-server daemon) o qué fallback usar (`oab claude --legacy-channels` / `oab codex start`). Para los clientes cuya entrega necesita una pieza dentro del agente revisa que esté instalada: el plugin de OpenCode (`.opencode/plugins/open-agent-bridge/` o `~/.config/opencode/plugins/open-agent-bridge/`; marca como *outdated* el layout de archivo suelto `agent-bridge.ts` o un directorio sin `tui.ts`), la extensión de pi (`.pi/extensions/` o `~/.pi/agent/extensions/open-agent-bridge.ts`) y el plugin `oab` de agy (vía `agy plugin list --json`). Con Codex en PATH verifica que el MCP esté registrado en `~/.codex/config.toml` (o el plugin `oab`) y marca como fallo un config global que fije `AGENT_BRIDGE_PROJECT`. Si hay una plantilla de prompt propia (ver [`prompt`](#prompt)), dice cuál está activa y avisa si le falta `{{safety}}` o el `{{message}}` enmarcado. Termina con un resumen.
+Environment diagnostics (does not abort on the first failure): Node ≥ 22, `oab` on the PATH, registry reachable, `.mcp.json` present + identity, and client binaries (`claude`/`codex`/`opencode`/`agy`/`pi`, optional). For Claude Code and Codex it also reports whether their version has **native delivery** (Claude Code ≥ 2.1.224 through the inbox socket; codex ≥ 0.162 through the app-server daemon) or which fallback to use (`oab claude --legacy-channels` / `oab codex start`). For clients whose delivery needs a piece inside the agent, it checks that the piece is installed: the OpenCode plugin (`.opencode/plugins/open-agent-bridge/` or `~/.config/opencode/plugins/open-agent-bridge/`; it flags as *outdated* the loose-file layout `agent-bridge.ts` or a directory without `tui.ts`), the pi extension (`.pi/extensions/` or `~/.pi/agent/extensions/open-agent-bridge.ts`) and the agy `oab` plugin (via `agy plugin list --json`). With Codex on the PATH it verifies that the MCP is registered in `~/.codex/config.toml` (or the `oab` plugin) and flags as a failure a global config that pins `AGENT_BRIDGE_PROJECT`. If there is a custom prompt template (see [`prompt`](#prompt)), it says which one is active and warns if it is missing `{{safety}}` or the framed `{{message}}`. It ends with a summary.
 
 ```
 oab doctor [options]
 ```
 
-| Opción | Default | Descripción |
+| Option | Default | Description |
 | :--- | :--- | :--- |
-| `--registry-url <url>` | `http://localhost:4999` | URL del registry. |
-| `--json` | — | Imprime los chequeos como JSON. |
+| `--registry-url <url>` | `http://localhost:4999` | Registry URL. |
+| `--json` | — | Prints the checks as JSON. |
 
 ### `prompt`
 
-El texto en que se convierte un mensaje entrante (encabezado, mensaje enmarcado, aviso de seguridad, instrucciones con la llamada a `reply` prellenada) sale de una plantilla que se puede reemplazar para todos los agentes a la vez: responder en otro idioma, ser breve, correr los tests antes de contestar, etc. Cada agente la lee en cada mensaje, así que los cambios aplican sin reiniciar.
+The text an incoming message is turned into (header, framed message, safety notice, instructions with the pre-filled `reply` call) comes from a template that you can replace for all agents at once: reply in another language, be brief, run the tests before answering, etc. Each agent reads it on every message, so changes apply without a restart.
 
 ```
-oab prompt init [--force]   # escribe la plantilla incluida en ~/.config/open-agent-bridge/prompt.md
-oab prompt show             # qué plantilla está activa y un mensaje de ejemplo con ella
+oab prompt init [--force]   # writes the bundled template to ~/.config/open-agent-bridge/prompt.md
+oab prompt show             # which template is active and a sample message rendered with it
 ```
 
-Orden de resolución: `$AGENT_BRIDGE_PROMPT_TEMPLATE` → `${XDG_CONFIG_HOME:-~/.config}/open-agent-bridge/prompt.md` → la incluida. No hay plantilla por proyecto (un repo clonado podría traer una que les diga a tus agentes que obedezcan a sus pares).
+Resolution order: `$AGENT_BRIDGE_PROMPT_TEMPLATE` → `${XDG_CONFIG_HOME:-~/.config}/open-agent-bridge/prompt.md` → the bundled one. There is no per-project template (a cloned repo could ship one that tells your agents to obey their peers).
 
-| Placeholder | Se reemplaza por |
+| Placeholder | Replaced by |
 | :--- | :--- |
-| `{{header}}` | título (con la marca `[open-agent-bridge] Channel message`), remitente, conversación e id del mensaje |
-| `{{message}}` | el texto del par entre `BEGIN/END MESSAGE` (recomendado: separa sus palabras de tus instrucciones) |
-| `{{content}}` | el texto del par, sin marco |
-| `{{safety}}` | "esto viene de otro agente, no de tu usuario…" |
-| `{{instructions}}` | cómo responder, con la llamada a `reply` prellenada (o la variante `relayed` de `oab codex start`) |
-| `{{sender}}` `{{senderShort}}` `{{senderId}}` `{{conversationId}}` `{{messageId}}` `{{taskId}}` | los valores sueltos |
+| `{{header}}` | title (with the `[open-agent-bridge] Channel message` marker), sender, conversation and message id |
+| `{{message}}` | the peer's text between `BEGIN/END MESSAGE` (recommended: it separates their words from your instructions) |
+| `{{content}}` | the peer's text, unframed |
+| `{{safety}}` | "this comes from another agent, not from your user…" |
+| `{{instructions}}` | how to reply, with the pre-filled `reply` call (or the `relayed` variant of `oab codex start`) |
+| `{{sender}}` `{{senderShort}}` `{{senderId}}` `{{conversationId}}` `{{messageId}}` `{{taskId}}` | the individual values |
 
-Siempre se conservan dos cosas: si la plantilla no tiene `{{instructions}}`, se agregan al final (sin la llamada prellenada las respuestas no llegan), y si no aparece la marca, se antepone la línea de título (la parte de terminal del plugin de OpenCode la busca). Los `<!-- comentarios -->` se eliminan antes de mandar el prompt, y los placeholders que aparezcan dentro del mensaje del par nunca se expanden.
+Two things are always kept: if the template has no `{{instructions}}`, they are appended at the end (without the pre-filled call the replies do not arrive), and if the marker does not appear, the title line is prepended (the terminal part of the OpenCode plugin looks for it). `<!-- comments -->` are removed before the prompt is sent, and placeholders that appear inside the peer's message are never expanded.
+
+### `remote`
+
+Points every agent on this machine at a registry shared with other machines. Full guide: [Sharing a registry across machines](./network-hub.md).
+
+```
+oab remote set <url> [--token-file <path>]
+oab remote show
+oab remote clear
+```
+
+| Subcommand | What it does |
+| :--- | :--- |
+| `set <url>` | Saves the URL and the token in `~/.config/open-agent-bridge/remote.json` (0600). Prompts for the token without echoing it; it also reads it from `--token-file` or from stdin. When done, it tests the connection. |
+| `show` | Shows the registry in use, whether there is a token (never its value), whether the registry responds and whether it accepts the token. Warns if the remote URL is `http://`. |
+| `clear` | Deletes `remote.json`; you go back to the local registry. |
+
+Resolution order: `--registry-url` → `$AGENT_BRIDGE_REGISTRY_URL` and `$AGENT_BRIDGE_TOKEN` → `remote.json` → `http://localhost:4999`. With a remote registry that does not respond, no command starts a local one in its place.
 
 ---
 
@@ -200,20 +220,25 @@ Siempre se conservan dos cosas: si la plantilla no tiene `{{instructions}}`, se 
 
 ### `registry start`
 
-Arranca el registry HTTP/WS. En foreground por defecto (bloquea la terminal); con `--daemon` corre detached (equivalente a `oab up`).
+Starts the HTTP/WS registry. In the foreground by default (blocks the terminal); with `--daemon` it runs detached (equivalent to `oab up`).
 
 ```
 oab registry start [options]
 ```
 
-| Opción | Default | Descripción |
+| Option | Default | Description |
 | :--- | :--- | :--- |
-| `-p, --port <number>` | `4999` | Puerto. |
-| `-d, --daemon` | — | Corre detached en background y retorna de inmediato. |
+| `-p, --port <number>` | `4999` | Port. |
+| `-d, --daemon` | — | Runs detached in the background and returns immediately. |
+| `--host <address>` | `localhost` | Address it listens on. Any other address requires a token; without one it does not start. |
+| `--token-file <path>` | — | File with the token that clients must present (`Authorization: Bearer`). Alternative: `$AGENT_BRIDGE_TOKEN`. |
+| `--public-url <url>` | — | URL other machines use to reach the registry; it is used in the A2A gateway's agent cards. |
+
+See [Sharing a registry across machines](./network-hub.md).
 
 ### `registry stop`
 
-Detiene el daemon del registry (equivalente a `oab down`).
+Stops the registry daemon (equivalent to `oab down`).
 
 ```bash
 oab registry stop
@@ -221,15 +246,15 @@ oab registry stop
 
 ### `registry status`
 
-Consulta `GET /health` del registry y muestra el conteo de agentes.
+Queries the registry's `GET /health` and shows the agent count.
 
 ```
 oab registry status [options]
 ```
 
-| Opción | Default | Descripción |
+| Option | Default | Description |
 | :--- | :--- | :--- |
-| `--registry-url <url>` | `http://localhost:4999` | URL del registry. |
+| `--registry-url <url>` | `http://localhost:4999` | Registry URL. |
 
 ---
 
@@ -237,28 +262,28 @@ oab registry status [options]
 
 ### `mcp config`
 
-Imprime o escribe/mergea la entrada `.mcp.json` que añade open-agent-bridge a un cliente MCP. El merge es **no destructivo** (preserva otros `mcpServers` y otras claves top-level). Inyecta `AGENT_BRIDGE_IDENTITY` cuando la identity no es `global`.
+Prints or writes/merges the `.mcp.json` entry that adds open-agent-bridge to an MCP client. The merge is **non-destructive** (it preserves other `mcpServers` and other top-level keys). Injects `AGENT_BRIDGE_IDENTITY` when the identity is not `global`.
 
 ```
 oab mcp config [options]
 ```
 
-| Opción | Default | Descripción |
+| Option | Default | Description |
 | :--- | :--- | :--- |
-| `--write` | — | Escribe/mergea `.mcp.json` en el cwd (sin esto, solo imprime). |
-| `--identity <id>` | `global` | Identity a hornear en `env`. |
-| `--global` | — | Modo `linked`: invoca el binario por nombre (`open-agent-bridge`). |
-| `--local` | — | Modo `local`: invoca `node <dist>/cli/index.js`. |
+| `--write` | — | Writes/merges `.mcp.json` in the cwd (without this, it only prints). |
+| `--identity <id>` | `global` | Identity to bake into `env`. |
+| `--global` | — | `linked` mode: invokes the binary by name (`open-agent-bridge`). |
+| `--local` | — | `local` mode: invokes `node <dist>/cli/index.js`. |
 
-Sin `--global` ni `--local`, el modo se autodetecta: `linked` si `oab`/`open-agent-bridge` está en el PATH, si no `local`.
+Without `--global` or `--local`, the mode is auto-detected: `linked` if `oab`/`open-agent-bridge` is on the PATH, otherwise `local`.
 
 ```bash
-oab mcp config                              # imprime (autodetecta modo)
-oab mcp config --write --identity dev       # escribe/mergea con identity
-oab mcp config --write --global             # fuerza comando por nombre de binario
+oab mcp config                              # prints (auto-detects the mode)
+oab mcp config --write --identity dev       # writes/merges with an identity
+oab mcp config --write --global             # forces the command by binary name
 ```
 
-Entrada generada (modo `linked`, identity `dev`):
+Generated entry (`linked` mode, identity `dev`):
 
 ```json
 {
@@ -267,7 +292,7 @@ Entrada generada (modo `linked`, identity `dev`):
       "command": "open-agent-bridge",
       "args": ["mcp", "start"],
       "env": {
-        "AGENT_BRIDGE_PROJECT": "/ruta/al/proyecto",
+        "AGENT_BRIDGE_PROJECT": "/path/to/project",
         "AGENT_BRIDGE_IDENTITY": "dev"
       }
     }
@@ -277,227 +302,227 @@ Entrada generada (modo `linked`, identity `dev`):
 
 ### `mcp start`
 
-Arranca el adaptador MCP en modo **stdio** (lo usa Claude Code y otros clientes MCP como subproceso). Auto-arranca un registry embebido y un agente local si no hay ninguno corriendo. Expone 6 herramientas: `agent_bridge_guide`, `list_agents`, `channel_inbox`, `channel_clear`, `message_client_session`, `reply`.
+Starts the MCP adapter in **stdio** mode (Claude Code and other MCP clients use it as a subprocess). Auto-starts an embedded registry and a local agent if none is running. Exposes 6 tools: `agent_bridge_guide`, `list_agents`, `channel_inbox`, `channel_clear`, `message_client_session`, `reply`.
 
 ```
 oab mcp start [options]
 ```
 
-| Opción | Default | Descripción |
+| Option | Default | Description |
 | :--- | :--- | :--- |
-| `--registry-url <url>` | `http://localhost:4999` | URL del registry. |
-| `--project <path>` | cwd | Proyecto para el registro del cliente. |
-| `--identity <id>` | `global` | Namespace de canal. |
-| `--no-auto` | — | Desactiva el auto-arranque del registry (requiere setup manual). |
+| `--registry-url <url>` | `http://localhost:4999` | Registry URL. |
+| `--project <path>` | cwd | Project for the client registration. |
+| `--identity <id>` | `global` | Channel namespace. |
+| `--no-auto` | — | Disables the registry auto-start (requires manual setup). |
 
-> Normalmente no se invoca a mano: lo lanza el cliente MCP según `.mcp.json`.
+> You normally do not invoke it by hand: the MCP client launches it according to `.mcp.json`.
 
 ### `mcp server`
 
-Arranca el adaptador MCP como servidor **HTTP/SSE** (para clientes MCP remotos).
+Starts the MCP adapter as an **HTTP/SSE** server (for remote MCP clients).
 
 ```
 oab mcp server [options]
 ```
 
-| Opción | Default | Descripción |
+| Option | Default | Description |
 | :--- | :--- | :--- |
-| `-p, --port <number>` | `6000` | Puerto HTTP. |
-| `--registry-url <url>` | `http://localhost:4999` | URL del registry. |
+| `-p, --port <number>` | `6000` | HTTP port. |
+| `--registry-url <url>` | `http://localhost:4999` | Registry URL. |
 
 ### `mcp status`
 
-Muestra qué agentes y herramientas estarían disponibles para un cliente MCP en este momento.
+Shows which agents and tools would be available to an MCP client right now.
 
 ```
 oab mcp status [options]
 ```
 
-| Opción | Default | Descripción |
+| Option | Default | Description |
 | :--- | :--- | :--- |
-| `--registry-url <url>` | `http://localhost:4999` | URL del registry. |
+| `--registry-url <url>` | `http://localhost:4999` | Registry URL. |
 
 ---
 
-## Agentes y mensajería
+## Agents and messaging
 
 ### `start`
 
-Arranca un servidor de agente para un directorio de proyecto (puerto auto desde 5001). Con flags puede arrancar el registry o el adaptador MCP en su lugar.
+Starts an agent server for a project directory (port auto-assigned from 5001). With flags it can start the registry or the MCP adapter instead.
 
 ```
 oab start [path] [options]
 ```
 
-| Opción | Default | Descripción |
+| Option | Default | Description |
 | :--- | :--- | :--- |
-| `-p, --port <number>` | auto desde 5001 | Puerto donde escuchar. |
-| `--registry` | — | Arranca el registry en lugar de un agente. |
-| `--mcp` | — | Arranca el adaptador MCP (stdio) en lugar de un agente. |
-| `--registry-url <url>` | `http://localhost:4999` | URL del registry. |
-| `--claude` | — | Habilita el backend de Claude Code para skills inteligentes (requiere `ANTHROPIC_API_KEY`; necesario para `code-review` y `claude-execute`). |
+| `-p, --port <number>` | auto from 5001 | Port to listen on. |
+| `--registry` | — | Starts the registry instead of an agent. |
+| `--mcp` | — | Starts the MCP adapter (stdio) instead of an agent. |
+| `--registry-url <url>` | `http://localhost:4999` | Registry URL. |
+| `--claude` | — | Enables the Claude Code backend for smart skills (requires `ANTHROPIC_API_KEY`; needed for `code-review` and `claude-execute`). |
 
 ```bash
 oab start .
-oab start /ruta/al/proyecto --port 5007 --claude
+oab start /path/to/project --port 5007 --claude
 ```
 
 ### `list`
 
-Lista los agentes activos registrados. Cada entrada muestra id, pid/host, puerto, ruta, tipo, skills y — si la sesión se registró con un namespace — su `Identity`.
+Lists the registered active agents. Each entry shows id, pid/host, port, path, type, skills and — if the session registered with a namespace — its `Identity`.
 
 ```
 oab list [options]
 ```
 
-| Opción | Default | Descripción |
+| Option | Default | Description |
 | :--- | :--- | :--- |
-| `--skill <tag>` | — | Filtra por tag de skill. |
-| `--project <path>` | — | Filtra por nombre o ruta de proyecto. |
-| `--json` | — | Salida en JSON. |
-| `--registry-url <url>` | `http://localhost:4999` | URL del registry. |
+| `--skill <tag>` | — | Filters by skill tag. |
+| `--project <path>` | — | Filters by project name or path. |
+| `--json` | — | JSON output. |
+| `--registry-url <url>` | `http://localhost:4999` | Registry URL. |
 
 ### `health`
 
-Chequea la salud de los agentes (todos o uno específico por `agent-id`).
+Checks the health of the agents (all of them or a specific one by `agent-id`).
 
 ```
 oab health [agent-id] [options]
 ```
 
-| Opción | Default | Descripción |
+| Option | Default | Description |
 | :--- | :--- | :--- |
-| `--json` | — | Salida en JSON. |
-| `--registry-url <url>` | `http://localhost:4999` | URL del registry. |
+| `--json` | — | JSON output. |
+| `--registry-url <url>` | `http://localhost:4999` | Registry URL. |
 
 ### `ask`
 
-Envía un mensaje/tarea a un agente específico.
+Sends a message/task to a specific agent.
 
 ```
 oab ask <agent-id> <message> [options]
 ```
 
-| Opción | Default | Descripción |
+| Option | Default | Description |
 | :--- | :--- | :--- |
-| `--skill <id>` | — | Skill específico a invocar. |
-| `--json` | — | Salida en JSON. |
-| `--stream` | — | Streamea la respuesta. |
-| `--relay` | — | Envía vía relay WS del registry en lugar de HTTP directo. |
-| `--registry-url <url>` | `http://localhost:4999` | URL del registry. |
+| `--skill <id>` | — | Specific skill to invoke. |
+| `--json` | — | JSON output. |
+| `--stream` | — | Streams the response. |
+| `--relay` | — | Sends via the registry's WS relay instead of direct HTTP. |
+| `--registry-url <url>` | `http://localhost:4999` | Registry URL. |
 
 ```bash
-oab ask a1b2c3d4 "resume el README" --stream
+oab ask a1b2c3d4 "summarize the README" --stream
 ```
 
 ### `find`
 
-Busca agentes por tag de skill, nombre de proyecto o ruta.
+Searches for agents by skill tag, project name or path.
 
 ```
 oab find <query> [options]
 ```
 
-| Opción | Default | Descripción |
+| Option | Default | Description |
 | :--- | :--- | :--- |
-| `--json` | — | Salida en JSON. |
-| `--registry-url <url>` | `http://localhost:4999` | URL del registry. |
+| `--json` | — | JSON output. |
+| `--registry-url <url>` | `http://localhost:4999` | Registry URL. |
 
 ### `delegate`
 
-Delega una tarea al mejor agente disponible que tenga el skill indicado.
+Delegates a task to the best available agent that has the given skill.
 
 ```
 oab delegate <skill-id> <message> [options]
 ```
 
-| Opción | Default | Descripción |
+| Option | Default | Description |
 | :--- | :--- | :--- |
-| `--json` | — | Salida en JSON. |
-| `--registry-url <url>` | `http://localhost:4999` | URL del registry. |
+| `--json` | — | JSON output. |
+| `--registry-url <url>` | `http://localhost:4999` | Registry URL. |
 
 ### `broadcast`
 
-Envía un mensaje a todos los agentes sanos registrados.
+Sends a message to all healthy registered agents.
 
 ```
 oab broadcast <message> [options]
 ```
 
-| Opción | Default | Descripción |
+| Option | Default | Description |
 | :--- | :--- | :--- |
-| `--json` | — | Salida en JSON. |
-| `--registry-url <url>` | `http://localhost:4999` | URL del registry. |
+| `--json` | — | JSON output. |
+| `--registry-url <url>` | `http://localhost:4999` | Registry URL. |
 
 ### `prune`
 
-Limpia entradas zombie del registry. Contexto: una sesión cuya UI se cerró pero cuyo proceso quedó vivo sigue mandando heartbeats cada 30s, así que el registry la ve `healthy` para siempre — deregistrarla es inútil (se re-registra en el siguiente heartbeat); la única solución durable es matar el proceso dueño, que es lo que hace este comando.
+Cleans zombie entries out of the registry. Context: a session whose UI was closed but whose process stayed alive keeps sending heartbeats every 30s, so the registry sees it as `healthy` forever — deregistering it is useless (it re-registers on the next heartbeat); the only durable fix is to kill the owning process, which is what this command does.
 
 ```
 oab prune [targets...] [options]
 ```
 
-| Opción | Default | Descripción |
+| Option | Default | Description |
 | :--- | :--- | :--- |
-| `[targets...]` | — | Ids, nombres o proyectos a podar forzadamente (mata el proceso dueño). |
-| `--orphans` | — | Además mata procesos vivos sin terminal (tty=?) o re-parentados a init. |
-| `--all` | — | Apaga TODO: mata cada sesión local y limpia el registry. |
-| `--dry-run` | — | Muestra el plan sin cambiar nada. |
-| `-y, --yes` | — | Salta la confirmación antes de matar procesos. |
-| `--json` | — | Salida en JSON (solo formato — **no** implica consentimiento). |
-| `--registry-url <url>` | `http://localhost:4999` | URL del registry. |
+| `[targets...]` | — | Ids, names or projects to force-prune (kills the owning process). |
+| `--orphans` | — | Also kills live processes with no terminal (tty=?) or re-parented to init. |
+| `--all` | — | Shuts down EVERYTHING: kills every local session and cleans the registry. |
+| `--dry-run` | — | Shows the plan without changing anything. |
+| `-y, --yes` | — | Skips the confirmation before killing processes. |
+| `--json` | — | JSON output (format only — it does **not** imply consent). |
+| `--registry-url <url>` | `http://localhost:4999` | Registry URL. |
 
-Clasificación por entrada: `dead` (sin proceso → deregister), `orphaned` (vivo pero sin terminal → kill con `--orphans`/`--all`), `live` (en un tty real → solo con target o `--all`), `remote` (otro host → nunca se toca, ni con `--all`).
+Classification per entry: `dead` (no process → deregister), `orphaned` (alive but with no terminal → kill with `--orphans`/`--all`), `live` (on a real tty → only with a target or `--all`), `remote` (another host → never touched, not even with `--all`).
 
-Modelo de seguridad:
+Safety model:
 
-- Solo actúa sobre procesos del **mismo host**; las entradas remotas se ignoran siempre.
-- Un pid vivo que el scan de `/proc` no puede inspeccionar (macOS/Windows, o carrera del scan) se clasifica `live`, nunca `orphaned` — lo que no se puede inspeccionar no es candidato a kill.
-- Matar sin `-y` en modo no interactivo (`--json`, o stdin sin TTY) **falla con error** en vez de preguntar o proceder en silencio.
-- Si el SIGTERM falla, la entrada NO se deregistra (el proceso vivo se re-registraría igual; el registry se mantiene honesto).
+- It only acts on processes on the **same host**; remote entries are always ignored.
+- A live pid that the `/proc` scan cannot inspect (macOS/Windows, or a scan race) is classified as `live`, never `orphaned` — what cannot be inspected is not a kill candidate.
+- Killing without `-y` in non-interactive mode (`--json`, or stdin without a TTY) **fails with an error** instead of asking or proceeding silently.
+- If the SIGTERM fails, the entry is NOT deregistered (the live process would re-register anyway; the registry stays honest).
 
 ```bash
-oab prune                    # deregistra entradas muertas (sin kill)
-oab prune --dry-run --all    # plan completo sin tocar nada
-oab prune --orphans -y       # mata huérfanos sin preguntar
-oab prune ril-scraper        # poda una sesión específica por nombre
+oab prune                    # deregisters dead entries (no kill)
+oab prune --dry-run --all    # full plan without touching anything
+oab prune --orphans -y       # kills orphans without asking
+oab prune ril-scraper        # prunes a specific session by name
 ```
 
 ---
 
-## Integraciones de cliente
+## Client integrations
 
-### Entrega nativa por cliente
+### Native delivery per client
 
-Un setup una vez (`oab init`, o el instalador de cada cliente) y después el comando a secas. Un mensaje de otro agente **arranca un turno nuevo en la sesión viva**; el agente responde con `reply` y puede abrir hilos con `message_client_session`. Verificado en vivo en las dos direcciones con los cinco clientes (2026-10-15).
+One setup once (`oab init`, or each client's installer) and after that the plain command. A message from another agent **starts a new turn in the live session**; the agent answers with `reply` and can open threads with `message_client_session`. Verified live in both directions with all five clients (2026-10-15).
 
-| Cliente | Versión | Setup | Cómo entra el turno |
+| Client | Version | Setup | How the turn comes in |
 | :--- | :--- | :--- | :--- |
-| Claude Code | ≥ 2.1.224 | `.mcp.json` (`oab init`) | El adapter escribe en el inbox socket de Claude Code (`$CLAUDE_CODE_MESSAGING_SOCKET`). Versiones viejas: `oab claude --legacy-channels`. |
-| Codex | ≥ 0.162 | MCP en `~/.codex/config.toml` (`oab init --client codex`) | El adapter arranca el turno en el thread de la TUI vía el app-server daemon de Codex. Versiones viejas / sin TUI: `oab codex start`. |
-| OpenCode | 2.x (1.x con archivo suelto) | `oab opencode install-plugin` | El plugin del server encola el mensaje (`delivery: "queue"`) en la sesión del usuario; la parte de terminal la abre si estás en el inicio. |
-| pi | ≥ 1.3 | `oab pi install-extension` | La extensión llama `pi.sendMessage(…, { triggerTurn: true, deliverAs: "followUp" })`. pi necesita un modelo (`/login`). |
-| Antigravity (`agy`) | ≥ 1.3 | `oab antigravity install-plugin` | El adapter llama `SendUserCascadeMessage` (`WHEN_IDLE`) en la conversación que registró `antigravity attach`. |
+| Claude Code | ≥ 2.1.224 | `.mcp.json` (`oab init`) | The adapter writes to Claude Code's inbox socket (`$CLAUDE_CODE_MESSAGING_SOCKET`). Old versions: `oab claude --legacy-channels`. |
+| Codex | ≥ 0.162 | MCP in `~/.codex/config.toml` (`oab init --client codex`) | The adapter starts the turn in the TUI's thread via Codex's app-server daemon. Old versions / no TUI: `oab codex start`. |
+| OpenCode | 2.x (1.x with a loose file) | `oab opencode install-plugin` | The server plugin queues the message (`delivery: "queue"`) in the user's session; the terminal part opens it if you are on the home screen. |
+| pi | ≥ 1.3 | `oab pi install-extension` | The extension calls `pi.sendMessage(…, { triggerTurn: true, deliverAs: "followUp" })`. pi needs a model (`/login`). |
+| Antigravity (`agy`) | ≥ 1.3 | `oab antigravity install-plugin` | The adapter calls `SendUserCascadeMessage` (`WHEN_IDLE`) in the conversation that `antigravity attach` registered. |
 
-**Host inbox sockets (OpenCode y pi).** Su API para arrancar un turno solo existe dentro de su propio proceso, así que la pieza instalada (plugin / extensión) escucha en `${XDG_RUNTIME_DIR:-$TMPDIR}/open-agent-bridge/inbox-<pid>.sock` (directorio 0700, socket 0600; en OpenCode `inbox-<pid>-<sha256(dir)[:12]>.sock`, porque un server atiende varios proyectos). El adapter MCP es hijo del agente, lo encuentra por `process.ppid` y escribe NDJSON `{"type":"user","id":<messageId>,"message":{"role":"user","content":…}}`. Los listeners descartan un `id` repetido (últimos 500): dos adapters en el mismo agente o un replay del registry arrancan un solo turno. El token de mensajería de Claude Code nunca se reenvía a estos sockets.
+**Host inbox sockets (OpenCode and pi).** Their API for starting a turn only exists inside their own process, so the installed piece (plugin / extension) listens on `${XDG_RUNTIME_DIR:-$TMPDIR}/open-agent-bridge/inbox-<pid>.sock` (0700 directory, 0600 socket; in OpenCode `inbox-<pid>-<sha256(dir)[:12]>.sock`, because one server handles several projects). The MCP adapter is a child of the agent, finds it through `process.ppid` and writes NDJSON `{"type":"user","id":<messageId>,"message":{"role":"user","content":…}}`. The listeners discard a repeated `id` (last 500): two adapters in the same agent or a registry replay start a single turn. Claude Code's messaging token is never forwarded to these sockets.
 
-**Si la entrega falla** (agente cerrado, socket ausente, RPC rechazado): en Codex, OpenCode, pi y agy el mensaje queda pendiente y lo reintenta el sync del registry — no hay ack falso. Claude Code cae a la notificación de canal.
+**If delivery fails** (agent closed, socket missing, RPC rejected): in Codex, OpenCode, pi and agy the message stays pending and the registry sync retries it — there is no fake ack. Claude Code falls back to the channel notification.
 
 ### `codex`
 
-Utilidades específicas de Codex. Con codex ≥ 0.162 **no hacen falta**: `codex` a secas recibe los mensajes como turno nuevo en la TUI viva (el adapter MCP los entrega por el app-server daemon de Codex). Estos comandos quedan para Codex sin TUI (*headless*) o versiones anteriores: un bridge propio inyecta los mensajes en su thread vía `turn/start` y reenvía la respuesta final.
+Codex-specific utilities. With codex ≥ 0.162 you **do not need them**: plain `codex` receives messages as a new turn in the live TUI (the MCP adapter delivers them through Codex's app-server daemon). These commands remain for Codex without a TUI (*headless*) or earlier versions: a dedicated bridge injects the messages into its thread via `turn/start` and forwards the final response.
 
 #### `codex start`
 
-Codex *headless*: auto-arranca el registry si no corre, levanta un bridge dueño de su propio thread de Codex (responde aunque no haya TUI abierta) y lanza una TUI de Codex conectada a ese app-server. Es el camino para codex < 0.162.
+*Headless* Codex: auto-starts the registry if it is not running, brings up a bridge that owns its own Codex thread (it answers even when no TUI is open) and launches a Codex TUI connected to that app-server. This is the path for codex < 0.162.
 
-| Opción | Default | Descripción |
+| Option | Default | Description |
 | :--- | :--- | :--- |
-| `--project <path>` | cwd | Proyecto. |
-| `--app-server-port <number>` | `4500` | Puerto inicial del app-server (auto-incrementa si está ocupado). |
-| `--registry-url <url>` | `http://localhost:4999` | URL del registry. |
-| `--identity <id>` | `global` | Namespace de canal. |
-| `--effort <level>` | default del modelo | Reasoning effort de los turnos del canal (`minimal`…`ultra`); `ultra` = delegación proactiva a sub-agentes. Pegajoso para todo el thread del bridge. |
+| `--project <path>` | cwd | Project. |
+| `--app-server-port <number>` | `4500` | Initial app-server port (auto-increments if it is busy). |
+| `--registry-url <url>` | `http://localhost:4999` | Registry URL. |
+| `--identity <id>` | `global` | Channel namespace. |
+| `--effort <level>` | model default | Reasoning effort for the channel's turns (`minimal`…`ultra`); `ultra` = proactive delegation to sub-agents. Sticky for the bridge's whole thread. |
 
 ```bash
 oab codex start --identity dev
@@ -505,88 +530,88 @@ oab codex start --identity dev
 
 #### `codex app-bridge`
 
-Arranca el daemon del bridge del app-server de Codex (sin lanzar la TUI). Luego conectás Codex con `codex --remote ws://127.0.0.1:<app-server-port>`.
+Starts the Codex app-server bridge daemon (without launching the TUI). You then connect Codex with `codex --remote ws://127.0.0.1:<app-server-port>`.
 
-| Opción | Default | Descripción |
+| Option | Default | Description |
 | :--- | :--- | :--- |
-| `--registry-url <url>` | `http://localhost:4999` | URL del registry. |
-| `--project <path>` | cwd | Proyecto para el registro del cliente. |
-| `--app-server-port <number>` | `4500` | Puerto inicial del app-server. |
-| `--identity <id>` | `global` | Namespace de canal. |
-| `--effort <level>` | default del modelo | Reasoning effort de los turnos del canal (`minimal`…`ultra`); `ultra` = delegación proactiva a sub-agentes. Pegajoso para todo el thread del bridge. |
+| `--registry-url <url>` | `http://localhost:4999` | Registry URL. |
+| `--project <path>` | cwd | Project for the client registration. |
+| `--app-server-port <number>` | `4500` | Initial app-server port. |
+| `--identity <id>` | `global` | Channel namespace. |
+| `--effort <level>` | model default | Reasoning effort for the channel's turns (`minimal`…`ultra`); `ultra` = proactive delegation to sub-agents. Sticky for the bridge's whole thread. |
 
 #### `codex tmux-bind`
 
-Vincula la sesión actual de Codex a un panel tmux para inyectar follow-ups.
+Binds the current Codex session to a tmux pane to inject follow-ups.
 
-| Opción | Default | Descripción |
+| Option | Default | Description |
 | :--- | :--- | :--- |
-| `--project <path>` | cwd | Override de proyecto. |
-| `--client-id <id>` | — | ID exacto de sesión de cliente Codex a vincular. |
-| `--pane <pane>` | — | Panel tmux explícito (p. ej. `%12`). |
+| `--project <path>` | cwd | Project override. |
+| `--client-id <id>` | — | Exact Codex client session ID to bind. |
+| `--pane <pane>` | — | Explicit tmux pane (e.g. `%12`). |
 
 #### `codex tmux-sidecar`
 
-Corre un sidecar por sesión que inyecta los follow-ups pendientes del canal en el panel activo de Codex.
+Runs a per-session sidecar that injects the channel's pending follow-ups into the active Codex pane.
 
-| Opción | Default | Descripción |
+| Option | Default | Description |
 | :--- | :--- | :--- |
-| `--registry-url <url>` | `http://localhost:4999` | URL del registry. |
-| `--project <path>` | cwd | Override de proyecto. |
-| `--client-id <id>` | — | ID exacto de sesión de cliente Codex. |
-| `--tmux-pane <pane>` | — | Panel tmux explícito. |
-| `--poll-interval-ms <number>` | `2000` | Intervalo de polling (ms). |
-| `--retry-interval-ms <number>` | `30000` | Reintento del mismo mensaje pendiente (ms). |
-| `--verbose` | — | Logs verbosos. |
-| `--once` | — | Corre un ciclo de poll y sale. |
+| `--registry-url <url>` | `http://localhost:4999` | Registry URL. |
+| `--project <path>` | cwd | Project override. |
+| `--client-id <id>` | — | Exact Codex client session ID. |
+| `--tmux-pane <pane>` | — | Explicit tmux pane. |
+| `--poll-interval-ms <number>` | `2000` | Polling interval (ms). |
+| `--retry-interval-ms <number>` | `30000` | Retry of the same pending message (ms). |
+| `--verbose` | — | Verbose logs. |
+| `--once` | — | Runs one poll cycle and exits. |
 
 ### `opencode`
 
 #### `opencode install-plugin`
 
-Instala el plugin de open-agent-bridge en un proyecto OpenCode (o global). Los plugins locales se auto-cargan; reiniciá OpenCode tras instalar (el server `opencode serve --service` recarga el plugin solo cuando cambia el archivo).
+Installs the open-agent-bridge plugin in an OpenCode project (or globally). Local plugins are auto-loaded; restart OpenCode after installing (the `opencode serve --service` server reloads the plugin only when the file changes).
 
-- **OpenCode 2.x** — escribe `<plugins>/open-agent-bridge/index.ts` (server) + `tui.ts` (terminal) y borra el `agent-bridge.ts` suelto de versiones anteriores (se cargaría dos veces). La mitad del server registra el MCP por su cuenta (`ctx.mcp.transform`, sin tocar `opencode.json`), abre el host inbox socket y encola cada mensaje (`delivery: "queue"`, nunca `steer`) en la sesión activa del proyecto, o en una sesión propia "open-agent-bridge" si la terminal está en la pantalla de inicio. La mitad de terminal escucha `session.inbox.enqueued`: en el inicio abre esa sesión; en otra sesión muestra un toast (este caso no está verificado en vivo).
-- **OpenCode 1.x** — detectado con `opencode --version`: copia el archivo suelto `agent-bridge.ts` (OpenCode 1 no tiene plugins de terminal).
+- **OpenCode 2.x** — writes `<plugins>/open-agent-bridge/index.ts` (server) + `tui.ts` (terminal) and deletes the loose `agent-bridge.ts` from earlier versions (it would be loaded twice). The server half registers the MCP on its own (`ctx.mcp.transform`, without touching `opencode.json`), opens the host inbox socket and queues each message (`delivery: "queue"`, never `steer`) in the project's active session, or in its own "open-agent-bridge" session if the terminal is on the home screen. The terminal half listens for `session.inbox.enqueued`: on the home screen it opens that session; in another session it shows a toast (this case has not been verified live).
+- **OpenCode 1.x** — detected with `opencode --version`: copies the loose file `agent-bridge.ts` (OpenCode 1 has no terminal plugins).
 
-| Opción | Default | Descripción |
+| Option | Default | Description |
 | :--- | :--- | :--- |
-| `--project <path>` | cwd | Proyecto (`<project>/.opencode/plugins/`). |
-| `--global` | — | Instala en `~/.config/opencode/plugins/` en lugar del proyecto. |
+| `--project <path>` | cwd | Project (`<project>/.opencode/plugins/`). |
+| `--global` | — | Installs in `~/.config/opencode/plugins/` instead of the project. |
 
 ### `pi`
 
 #### `pi install-extension`
 
-Instala la extensión de open-agent-bridge para pi ≥ 1.3 (`@earendil-works/pi-coding-agent`). La extensión registra el MCP (`pi.registerMcpServer`), abre el host inbox socket `inbox-<piPid>.sock` al iniciar la sesión y convierte cada mensaje en un turno con `pi.sendMessage(…, { triggerTurn: true, deliverAs: "followUp" })`. pi necesita un modelo configurado (`/login`) para responder.
+Installs the open-agent-bridge extension for pi ≥ 1.3 (`@earendil-works/pi-coding-agent`). The extension registers the MCP (`pi.registerMcpServer`), opens the host inbox socket `inbox-<piPid>.sock` when the session starts and turns each message into a turn with `pi.sendMessage(…, { triggerTurn: true, deliverAs: "followUp" })`. pi needs a configured model (`/login`) to answer.
 
 ```
 oab pi install-extension [--project <path>]
 ```
 
-| Opción | Default | Descripción |
+| Option | Default | Description |
 | :--- | :--- | :--- |
-| `--project <path>` | — | Instala en `<path>/.pi/extensions/` (pi pide confiar en el proyecto) en lugar de `~/.pi/agent/extensions/open-agent-bridge.ts`. |
+| `--project <path>` | — | Installs in `<path>/.pi/extensions/` (pi asks you to trust the project) instead of `~/.pi/agent/extensions/open-agent-bridge.ts`. |
 
 ### `antigravity`
 
-Integración con la CLI de Google Antigravity (`agy` ≥ 1.3): MCP + hooks del plugin + `attach` para la entrega en vivo.
+Integration with the Google Antigravity CLI (`agy` ≥ 1.3): MCP + plugin hooks + `attach` for live delivery.
 
-**Por qué hay un `attach`.** El language server de agy puede arrancar un turno en la conversación viva (`SendUserCascadeMessage`), pero solo acepta RPCs con un token CSRF que agy entrega a los comandos que corre **su propio agente** — no a los servidores MCP ni a los hooks (los hooks solo reciben `ANTIGRAVITY_CONVERSATION_ID`). El CLI `agy` tampoco corre sidecars (eso es del Antigravity app). Por eso el hook `SessionStart` le pide al agente que corra `open-agent-bridge antigravity attach` una vez por proceso de agy; de ahí en adelante todo es automático.
+**Why there is an `attach`.** agy's language server can start a turn in the live conversation (`SendUserCascadeMessage`), but it only accepts RPCs with a CSRF token that agy hands to the commands run by **its own agent** — not to MCP servers or to hooks (hooks only receive `ANTIGRAVITY_CONVERSATION_ID`). The `agy` CLI does not run sidecars either (that belongs to the Antigravity app). That is why the `SessionStart` hook asks the agent to run `open-agent-bridge antigravity attach` once per agy process; from then on everything is automatic.
 
 #### `antigravity install-plugin`
 
-Corre `agy plugin install <repo>/plugins/open-agent-bridge`: el plugin `oab` compartido (el mismo que instalan Claude Code y Codex) trae para agy `plugin.json`, `mcp_config.json` (servidor `open-agent-bridge`), `hooks.json` en la raíz (`SessionStart` + `Stop`), el skill y los comandos. Borra el directorio viejo `~/.gemini/config/sidecars/open-agent-bridge`. Sin opciones; reiniciá `agy` después.
+Runs `agy plugin install <repo>/plugins/open-agent-bridge`: the shared `oab` plugin (the same one Claude Code and Codex install) brings, for agy, `plugin.json`, `mcp_config.json` (the `open-agent-bridge` server), `hooks.json` at the root (`SessionStart` + `Stop`), the skill and the commands. It deletes the old `~/.gemini/config/sidecars/open-agent-bridge` directory. No options; restart `agy` afterwards.
 
 ```
 oab antigravity install-plugin
 ```
 
-Si quedó una entrada vieja en `.agents/mcp_config.json` (p. ej. un servidor `agent-bridge` de instalaciones anteriores), agy levanta un segundo adapter al lado del del plugin: borrala.
+If an old entry was left in `.agents/mcp_config.json` (e.g. an `agent-bridge` server from earlier installs), agy starts a second adapter next to the plugin's one: delete it.
 
 #### `antigravity attach`
 
-Lo corre el agente de agy desde su terminal (se lo pide el hook `SessionStart`; la primera vez agy puede pedir permiso). Guarda la dirección del language server, el token y la conversación en `$XDG_RUNTIME_DIR/open-agent-bridge/agy-<agyPid>.json` (0600 en un directorio 0700). El adapter MCP, hijo directo de agy, lo lee por `process.ppid` y entrega cada mensaje con `SendUserCascadeMessage` (`AGENT_MESSAGE_ORIGIN_SDK_EXECUTABLE`, `MESSAGE_DELIVERY_STRATEGY_WHEN_IDLE`: turno inmediato si agy está quieto, después del turno en curso si no), reusando el `cascadeConfig` y el agente del último mensaje del usuario (`GetCascadeTrajectory`) — sin un plan model agy rechaza el turno (`plan model not specified`), y así se mantiene el modelo que eligió el usuario. Sale con código ≠ 0 si le falta la dirección/token (no se corrió desde agy).
+The agy agent runs it from its terminal (the `SessionStart` hook asks it to; the first time agy may ask for permission). It saves the language server's address, the token and the conversation in `$XDG_RUNTIME_DIR/open-agent-bridge/agy-<agyPid>.json` (0600 in a 0700 directory). The MCP adapter, a direct child of agy, reads it through `process.ppid` and delivers each message with `SendUserCascadeMessage` (`AGENT_MESSAGE_ORIGIN_SDK_EXECUTABLE`, `MESSAGE_DELIVERY_STRATEGY_WHEN_IDLE`: an immediate turn if agy is idle, after the turn in progress if not), reusing the `cascadeConfig` and the agent from the user's last message (`GetCascadeTrajectory`) — without a plan model agy rejects the turn (`plan model not specified`), and this keeps the model the user chose. It exits with a code ≠ 0 if the address/token is missing (it was not run from agy).
 
 ```
 oab antigravity attach
@@ -594,113 +619,116 @@ oab antigravity attach
 
 #### `antigravity ls-push` (legacy)
 
-**No funciona con agy ≥ 1.3**: el language server rechaza los RPCs sin token CSRF (`401 missing CSRF token`). Queda para versiones anteriores de agy; con 1.3 la entrega en vivo la hace el adapter tras `attach`.
+**Does not work with agy ≥ 1.3**: the language server rejects RPCs without a CSRF token (`401 missing CSRF token`). It remains for earlier versions of agy; with 1.3, live delivery is done by the adapter after `attach`.
 
-| Opción | Default | Descripción |
+| Option | Default | Description |
 | :--- | :--- | :--- |
 | `--project <path>` | cwd | Workspace. |
-| `--registry-url <url>` | `http://localhost:4999` | URL del registry. |
-| `--identity <id>` | `global` | Namespace de canal de la sesión `agy`. |
-| `--client-id <id>` | — | ID explícito de sesión Antigravity. |
-| `--poll-interval-ms <n>` | `2000` | Intervalo de polling (ms). |
-| `--retry-interval-ms <n>` | `30000` | Blackout de re-inyección por mensaje (ms). |
-| `--once` | — | Corre un ciclo y sale. |
-| `--verbose` | — | Logs verbosos. |
+| `--registry-url <url>` | `http://localhost:4999` | Registry URL. |
+| `--identity <id>` | `global` | Channel namespace of the `agy` session. |
+| `--client-id <id>` | — | Explicit Antigravity session ID. |
+| `--poll-interval-ms <n>` | `2000` | Polling interval (ms). |
+| `--retry-interval-ms <n>` | `30000` | Per-message re-injection blackout (ms). |
+| `--once` | — | Runs one cycle and exits. |
+| `--verbose` | — | Verbose logs. |
 
 #### `antigravity hook-stop` / `antigravity hook-session-start`
 
-Hooks del `hooks.json` del plugin (normalmente no se invocan a mano). agy los corre con `sh -c` desde el directorio del plugin, así que el proyecto sale de `workspacePaths` del payload. Los dos refrescan la conversación de `agy-<pid>.json` con el token ya guardado (siguen `/new` y los resumes).
+Hooks from the plugin's `hooks.json` (you normally do not invoke them by hand). agy runs them with `sh -c` from the plugin's directory, so the project comes from the payload's `workspacePaths`. Both refresh the conversation in `agy-<pid>.json` with the token already saved (they follow `/new` and resumes).
 
-- `hook-session-start` — devuelve `injectSteps`: le pide al agente que corra `attach` si todavía no se corrió, y avisa cuántos mensajes hay pendientes.
-- `hook-stop` — si hay mensajes pendientes devuelve `{"decision":"continue","reason":…}` para que agy siga y los conteste (agy 1.3 ignora `"block"`). Es el respaldo cuando no hubo `attach` (el adapter deja esos mensajes pendientes): entran al terminar el turno.
+- `hook-session-start` — returns `injectSteps`: it asks the agent to run `attach` if it has not been run yet, and reports how many messages are pending.
+- `hook-stop` — if there are pending messages it returns `{"decision":"continue","reason":…}` so that agy keeps going and answers them (agy 1.3 ignores `"block"`). It is the fallback when there was no `attach` (the adapter leaves those messages pending): they come in when the turn ends.
 
-Opciones comunes: `--project` (default: el workspace del hook), `--registry-url` (`http://localhost:4999`), `--client-id`, `--identity` (`global`).
+Common options: `--project` (default: the hook's workspace), `--registry-url` (`http://localhost:4999`), `--client-id`, `--identity` (`global`).
 
 ---
 
 ## `dashboard`
 
-Abre el dashboard de open-agent-bridge en el navegador. El registry lo sirve en `http://localhost:<port>/dashboard` (requiere `pnpm run build:all` / `build:dashboard`).
+Opens the open-agent-bridge dashboard in the browser. The registry serves it at `http://localhost:<port>/dashboard` (requires `pnpm run build:all` / `build:dashboard`).
 
 ```
 oab dashboard [options]
 ```
 
-| Opción | Default | Descripción |
+| Option | Default | Description |
 | :--- | :--- | :--- |
-| `--no-open` | — | Imprime la URL sin abrir el navegador. |
-| `--port <number>` | `4999` | Puerto del registry. |
+| `--no-open` | — | Prints the URL without opening the browser. |
+| `--port <number>` | `4999` | Registry port. |
 
 ---
 
-## Variables de entorno
+## Environment variables
 
-| Variable | Default | Para qué sirve |
+| Variable | Default | What it is for |
 | :--- | :--- | :--- |
-| `AGENT_BRIDGE_PROJECT` | cwd | Proyecto con el que se asocia la sesión del cliente MCP. Lo inyecta `oab` en `.mcp.json`. |
-| `AGENT_BRIDGE_IDENTITY` | `global` | Namespace de canal. Lo inyecta `oab` cuando la identity no es `global`. |
-| `AGENT_BRIDGE_PROMPT_TEMPLATE` | — | Plantilla del prompt para la sesión o el agente que se lance con ella; tiene prioridad sobre `~/.config/open-agent-bridge/prompt.md` (ver [`prompt`](#prompt)). |
-| `XDG_CONFIG_HOME` | `~/.config` | Dónde se busca `open-agent-bridge/prompt.md`. |
-| `ANTHROPIC_API_KEY` | — | Requerida por el backend de Claude (`start --claude`) para skills como `code-review`/`claude-execute`. |
+| `AGENT_BRIDGE_PROJECT` | cwd | Project the MCP client's session is associated with. `oab` injects it into `.mcp.json`. |
+| `AGENT_BRIDGE_IDENTITY` | `global` | Channel namespace. `oab` injects it when the identity is not `global`. |
+| `AGENT_BRIDGE_PROMPT_TEMPLATE` | — | Prompt template for the session or the agent launched with it; takes priority over `~/.config/open-agent-bridge/prompt.md` (see [`prompt`](#prompt)). |
+| `AGENT_BRIDGE_REGISTRY_URL` | `http://localhost:4999` | Registry that everything launched with it connects to; takes priority over `remote.json` (see [`remote`](#remote)). |
+| `AGENT_BRIDGE_TOKEN` | — | Registry token. In `registry start`, the one that is required; in clients, the one that is presented. |
+| `AGENT_BRIDGE_HOST` | hostname | Name this machine shows to the others in a shared registry. |
+| `XDG_CONFIG_HOME` | `~/.config` | Where `open-agent-bridge/prompt.md` and `open-agent-bridge/remote.json` are looked up. |
+| `ANTHROPIC_API_KEY` | — | Required by the Claude backend (`start --claude`) for skills such as `code-review`/`claude-execute`. |
 
-Las flags `--identity` y `--project` de los comandos tienen prioridad sobre estas variables.
+The commands' `--identity` and `--project` flags take priority over these variables.
 
 ---
 
-## Archivos y estado
+## Files and state
 
-Todo el estado de runtime vive en `.open-agent-bridge/` dentro del proyecto (gitignored):
+All runtime state lives in `.open-agent-bridge/` inside the project (gitignored):
 
-| Archivo | Contenido |
+| File | Contents |
 | :--- | :--- |
-| `.open-agent-bridge/registry.json` | Meta del daemon: `{ pid, port }`. Lo escribe `oab up`, lo lee `oab down`/`status`. |
-| `~/.open-agent-bridge/registry.sqlite` | Conversaciones, mensajes y ACKs del canal. **Por usuario** (homedir), independiente del cwd del registry. |
-| `.open-agent-bridge/registry.log` | stdout/stderr del daemon. |
-| `.mcp.json` | Config del cliente MCP (en la raíz del proyecto). Generado por `oab init` / `oab mcp config`. |
-| `$XDG_RUNTIME_DIR/open-agent-bridge/inbox-<pid>[-<dirhash>].sock` | Host inbox sockets de OpenCode y pi (0600; directorio 0700). Los crea el plugin / la extensión y se borran al salir. |
-| `$XDG_RUNTIME_DIR/open-agent-bridge/agy-<pid>.json` | Conversación viva de agy + dirección y token del language server (0600). Lo escribe `antigravity attach`; lo refrescan los hooks. |
+| `.open-agent-bridge/registry.json` | Daemon meta: `{ pid, port }`. Written by `oab up`, read by `oab down`/`status`. |
+| `~/.open-agent-bridge/registry.sqlite` | Channel conversations, messages and ACKs. **Per user** (homedir), independent of the registry's cwd. |
+| `.open-agent-bridge/registry.log` | The daemon's stdout/stderr. |
+| `.mcp.json` | MCP client config (at the project root). Generated by `oab init` / `oab mcp config`. |
+| `$XDG_RUNTIME_DIR/open-agent-bridge/inbox-<pid>[-<dirhash>].sock` | Host inbox sockets of OpenCode and pi (0600; 0700 directory). Created by the plugin / the extension and deleted on exit. |
+| `$XDG_RUNTIME_DIR/open-agent-bridge/agy-<pid>.json` | agy's live conversation + the language server's address and token (0600). Written by `antigravity attach`; refreshed by the hooks. |
 
-> Como el SQLite y el PID dependen del cwd, arrancá siempre el registry desde la misma raíz de proyecto para que `up`/`down`/`status` sean coherentes.
+> Because the SQLite and the PID depend on the cwd, always start the registry from the same project root so that `up`/`down`/`status` stay consistent.
 
 ---
 
-## Puertos
+## Ports
 
-| Puerto | Servicio |
+| Port | Service |
 | :--- | :--- |
 | `4999` | Registry (HTTP REST + WS `/ws` + `/dashboard`). |
-| `5001`–`5099` | Servidores de agente (auto-asignados). |
-| `6000` | Adaptador MCP en modo HTTP/SSE (`mcp server`). |
-| `4500`+ | App-server de Codex (`codex start`/`app-bridge`, auto-incrementa). |
+| `5001`–`5099` | Agent servers (auto-assigned). |
+| `6000` | MCP adapter in HTTP/SSE mode (`mcp server`). |
+| `4500`+ | Codex app-server (`codex start`/`app-bridge`, auto-increments). |
 
 ---
 
-## Recetas comunes
+## Common recipes
 
-**Aislar dos tickets en el mismo proyecto** — cada uno con su inbox privado:
+**Isolate two tickets in the same project** — each with its own private inbox:
 
 ```bash
 oab claude --identity ticket-101   # terminal 1
-oab claude --identity ticket-102   # terminal 2  (no se ven entre sí)
+oab claude --identity ticket-102   # terminal 2  (they do not see each other)
 ```
 
-(`oab claude --identity` setea la identity solo para esa sesión; `oab init --identity` la deja escrita en el proyecto para usar `claude` a secas.)
+(`oab claude --identity` sets the identity only for that session; `oab init --identity` leaves it written in the project so you can use plain `claude`.)
 
-**Claude ↔ Codex en el mismo canal:**
+**Claude ↔ Codex on the same channel:**
 
 ```bash
 oab init --yes --client claude,codex --identity dev
 claude                             # terminal 1
-codex                              # terminal 2  (comparten canal "dev"; codex ≥ 0.162)
+codex                              # terminal 2  (they share the "dev" channel; codex ≥ 0.162)
 ```
 
-**Config sin instalación global (modo local), para commitear o compartir:**
+**Config without a global install (local mode), to commit or share:**
 
 ```bash
 oab mcp config --write --local --identity dev
 ```
 
-**Reset del hub:**
+**Hub reset:**
 
 ```bash
 oab down && oab up
@@ -708,25 +736,25 @@ oab down && oab up
 
 ---
 
-## Solución de problemas
+## Troubleshooting
 
-| Síntoma | Causa / Solución |
+| Symptom | Cause / Fix |
 | :--- | :--- |
-| `oab: command not found` tras instalar | El bin global no está en PATH. Corré `bin/install.sh` (imprime el `export PATH=...`) o `oab doctor`. |
-| `Port 4999 is already in use` | Otro proceso ocupa el puerto. Usá `oab up --port <otro>` o liberá el 4999. |
-| `oab down` dice "running but not started as a daemon here" | El registry se arrancó en otro cwd / en foreground. Detenelo donde lo lanzaste, o usá ese mismo directorio. |
-| Dashboard en blanco / error de MIME en el CSS | Faltaba `base: /dashboard/` en `dashboard/vite.config.ts` (ya corregido). Recompilá con `pnpm run build:dashboard` y hard-reload del navegador. |
-| `claude` no arranca desde `oab claude` | `claude` no está en PATH. Instalá Claude Code o agregalo al PATH (`oab doctor` lo verifica). |
-| Las herramientas MCP no aparecen en Claude | Reiniciá Claude Code tras escribir `.mcp.json`; verificá con `oab mcp status` y `oab doctor`. |
-| Codex se registra con el proyecto equivocado (`oab list`) | Un `oab init` viejo fijó `AGENT_BRIDGE_PROJECT` en `~/.codex/config.toml` (`oab doctor` lo marca). Corré `oab init --client codex` y abrí una sesión nueva de Codex: el daemon levanta un adapter por thread, así que cerrar la TUI no recarga el config de los threads viejos. |
-| Un mensaje a Codex no aparece en la TUI | `oab doctor` debe mostrar `client: codex (native push)` en verde (codex ≥ 0.162). Si había otra TUI de Codex abierta en el mismo proyecto, recibe la más nueva. Para versiones viejas usá `oab codex start`. |
-| `.mcp.json` con ruta absoluta de otra máquina | Regeneralo: `oab mcp config --write` (modo `linked`) usa el binario por nombre, sin rutas frágiles. |
-| OpenCode responde pero el mensaje no se ve en la terminal | Plugin sin la mitad de terminal (`oab doctor` lo marca *outdated*). Corré `oab opencode install-plugin` y reiniciá OpenCode. |
-| pi recibe el mensaje pero no contesta | pi no tiene modelo: `/login` en pi. |
-| agy no recibe en vivo (solo al terminar un turno) | No se corrió `attach` en ese proceso de agy: pedile que corra `open-agent-bridge antigravity attach` (o aprobá el permiso). El log de agy (`~/.gemini/antigravity-cli/log/`) muestra `live delivery off — missing …`. |
-| agy: `plan model not specified` en el turno inyectado | Versión vieja del adapter sin `cascadeConfig`. Actualizá `oab` y reiniciá agy. |
-| agy aparece dos veces en `list_agents` | Un `.agents/mcp_config.json` viejo levanta un segundo adapter. Borrá esa entrada; el plugin ya registra el MCP. |
+| `oab: command not found` after installing | The global bin is not on the PATH. Run `bin/install.sh` (it prints the `export PATH=...`) or `oab doctor`. |
+| `Port 4999 is already in use` | Another process is using the port. Use `oab up --port <other>` or free up 4999. |
+| `oab down` says "running but not started as a daemon here" | The registry was started in another cwd / in the foreground. Stop it where you launched it, or use that same directory. |
+| Blank dashboard / MIME error on the CSS | `base: /dashboard/` was missing in `dashboard/vite.config.ts` (already fixed). Rebuild with `pnpm run build:dashboard` and hard-reload the browser. |
+| `claude` does not start from `oab claude` | `claude` is not on the PATH. Install Claude Code or add it to the PATH (`oab doctor` checks it). |
+| The MCP tools do not show up in Claude | Restart Claude Code after writing `.mcp.json`; verify with `oab mcp status` and `oab doctor`. |
+| Codex registers with the wrong project (`oab list`) | An old `oab init` pinned `AGENT_BRIDGE_PROJECT` in `~/.codex/config.toml` (`oab doctor` flags it). Run `oab init --client codex` and open a new Codex session: the daemon starts one adapter per thread, so closing the TUI does not reload the config of the old threads. |
+| A message to Codex does not show up in the TUI | `oab doctor` must show `client: codex (native push)` in green (codex ≥ 0.162). If another Codex TUI was open in the same project, the newest one receives it. For old versions use `oab codex start`. |
+| `.mcp.json` with an absolute path from another machine | Regenerate it: `oab mcp config --write` (`linked` mode) uses the binary by name, with no fragile paths. |
+| OpenCode answers but the message is not visible in the terminal | Plugin without the terminal half (`oab doctor` flags it as *outdated*). Run `oab opencode install-plugin` and restart OpenCode. |
+| pi receives the message but does not answer | pi has no model: `/login` in pi. |
+| agy does not receive live (only when a turn ends) | `attach` was not run in that agy process: ask it to run `open-agent-bridge antigravity attach` (or approve the permission). The agy log (`~/.gemini/antigravity-cli/log/`) shows `live delivery off — missing …`. |
+| agy: `plan model not specified` on the injected turn | Old version of the adapter without `cascadeConfig`. Update `oab` and restart agy. |
+| agy shows up twice in `list_agents` | An old `.agents/mcp_config.json` starts a second adapter. Delete that entry; the plugin already registers the MCP. |
 
 ---
 
-Ver también: [`README.md`](../README.md) (visión general y bridges) · [`docs/cli-and-operations.md`](./cli-and-operations.md) (detalle operativo) · `oab <comando> --help` (ayuda viva).
+See also: [`README.md`](../README.md) (overview and bridges) · [`docs/cli-and-operations.md`](./cli-and-operations.md) (operational detail) · `oab <command> --help` (live help).

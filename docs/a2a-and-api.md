@@ -1,35 +1,37 @@
-# A2A y API
+# A2A and API
 
-## Resumen
+> 🌐 **English** · [Español](./a2a-and-api.es.md)
 
-El sistema usa JSON-RPC 2.0 sobre HTTP y WebSocket. El modelo base de mensajes y tareas vive en:
+## Overview
 
-- [`src/types/a2a.ts`](/Users/kevin/Documents/dev_projects/open-agent-bridge/src/types/a2a.ts)
-- [`src/types/jsonrpc.ts`](/Users/kevin/Documents/dev_projects/open-agent-bridge/src/types/jsonrpc.ts)
-- [`src/types/messages.ts`](/Users/kevin/Documents/dev_projects/open-agent-bridge/src/types/messages.ts)
+The system uses JSON-RPC 2.0 over HTTP and WebSocket. The base model for messages and tasks lives in:
+
+- [`src/types/a2a.ts`](../src/types/a2a.ts)
+- [`src/types/jsonrpc.ts`](../src/types/jsonrpc.ts)
+- [`src/types/messages.ts`](../src/types/messages.ts)
 
 ## Agent API
 
 ### `GET /.well-known/agent-card.json`
 
-Devuelve el `AgentCard` del agente (ruta de la spec A2A 0.3.0). La ruta legacy
-`/.well-known/agent.json` se mantiene como alias y devuelve lo mismo.
+Returns the agent's `AgentCard` (the path from the A2A 0.3.0 spec). The legacy path
+`/.well-known/agent.json` is kept as an alias and returns the same thing.
 
-Campos relevantes:
+Relevant fields:
 
 - `name`
 - `description`
 - `url`
 - `version`
-- `protocolVersion` — versión A2A que habla el agente (`"0.3.0"`)
-- `preferredTransport` — transporte de `url` (`"JSONRPC"`)
-- `capabilities` — `streaming` es `false`: `message/stream` (SSE) no está implementado
+- `protocolVersion` — A2A version the agent speaks (`"0.3.0"`)
+- `preferredTransport` — transport of `url` (`"JSONRPC"`)
+- `capabilities` — `streaming` is `false`: `message/stream` (SSE) is not implemented
 - `defaultInputModes`
 - `defaultOutputModes`
 - `skills`
-- extension local `x-open-agent-bridge` con `agentId`, `projectPath`, `projectType`, `wsUrl`
+- local extension `x-open-agent-bridge` with `agentId`, `projectPath`, `projectType`, `wsUrl`
 
-Ejemplo:
+Example:
 
 ```bash
 curl http://localhost:5001/.well-known/agent-card.json
@@ -37,9 +39,9 @@ curl http://localhost:5001/.well-known/agent-card.json
 
 ### `POST /`
 
-Punto de entrada JSON-RPC 2.0.
+JSON-RPC 2.0 entry point.
 
-Ejemplo base:
+Base example:
 
 ```json
 {
@@ -57,17 +59,17 @@ Ejemplo base:
 }
 ```
 
-**Normalización `kind`/`type`:** la spec 0.3.0 etiqueta los Parts con `kind`;
-el código interno usa `type`. El servidor acepta cualquiera de las dos en la
-entrada y emite ambas en la salida, solo en posiciones conocidas de Parts
+**`kind`/`type` normalization:** the 0.3.0 spec tags Parts with `kind`;
+the internal code uses `type`. The server accepts either one on
+input and emits both on output, only in known Part positions
 (`message.parts`, `history[].parts`, `status.message.parts`,
-`artifacts[].parts`) — los payloads (`data`, `metadata`) nunca se tocan.
+`artifacts[].parts`) — payloads (`data`, `metadata`) are never touched.
 
 ### `GET /health`
 
-Devuelve estado operativo del agente.
+Returns the agent's operational status.
 
-Respuesta típica:
+Typical response:
 
 ```json
 {
@@ -82,37 +84,37 @@ Respuesta típica:
 
 ### `WS /ws`
 
-Canal WebSocket para JSON-RPC.
+WebSocket channel for JSON-RPC.
 
-Comportamiento actual:
+Current behavior:
 
-- al conectar, el servidor envia un mensaje `agent.hello`
-- luego acepta mensajes JSON-RPC
-- responde por el mismo socket
+- on connect, the server sends an `agent.hello` message
+- it then accepts JSON-RPC messages
+- it responds over the same socket
 
-No hay streaming de tareas ya implementado por este canal.
+Task streaming is not yet implemented over this channel.
 
-## Métodos JSON-RPC soportados
+## Supported JSON-RPC methods
 
-### `message/send` (spec 0.3.0) y `tasks/send` (alias legacy)
+### `message/send` (spec 0.3.0) and `tasks/send` (legacy alias)
 
-Ambos nombres invocan el mismo handler: crea una tarea, la marca como
-`working`, resuelve la skill y devuelve el `Task` final.
+Both names invoke the same handler: it creates a task, marks it as
+`working`, resolves the skill and returns the final `Task`.
 
-Formas de params aceptadas (se honran ambas):
+Accepted params shapes (both are honored):
 
-- **Spec 0.3.0 (`MessageSendParams`)**: `taskId`/`contextId` viajan DENTRO de
-  `message`. Un `message.contextId` se copia al `Task` devuelto; un
-  `message.taskId` que apunte a un task en `input-required` **reanuda** ese task
-  (única vía spec para responder a un `awaitInput`) en vez de crear uno nuevo.
-- **Draft legacy (`TaskSendParams`)**: `id`/`contextId` a nivel superior.
+- **Spec 0.3.0 (`MessageSendParams`)**: `taskId`/`contextId` travel INSIDE
+  `message`. A `message.contextId` is copied to the returned `Task`; a
+  `message.taskId` that points to a task in `input-required` **resumes** that task
+  (the only spec way to answer an `awaitInput`) instead of creating a new one.
+- **Legacy draft (`TaskSendParams`)**: `id`/`contextId` at the top level.
 
-El `Task` devuelto cumple 0.3.0: lleva `kind: "task"` (discriminador
-Message/Task) y `contextId` siempre presente (cae al id del task si el cliente
-no mandó uno). Los `Message` generados por el servidor llevan `kind: "message"`
-y `messageId`.
+The returned `Task` complies with 0.3.0: it carries `kind: "task"` (the
+Message/Task discriminator) and `contextId` is always present (it falls back to the task id if the client
+did not send one). `Message` objects generated by the server carry `kind: "message"`
+and `messageId`.
 
-Entrada mínima:
+Minimal input:
 
 ```json
 {
@@ -125,25 +127,25 @@ Entrada mínima:
 }
 ```
 
-Metadatos soportados:
+Supported metadata:
 
 - `skillId`
 - `input`
 
-Si no se pasa `skillId`, el router intenta inferirlo por heurística:
+If `skillId` is not passed, the router tries to infer it heuristically:
 
 - `endpoint` / `route` / `api` -> `endpoint-find`
 - `search` / `find` / `grep` -> `code-query`
 - `file` / `list` -> `file-search`
 - `prompt` / `template` -> `prompt-execute`
 
-Respuesta:
+Response:
 
-- `result` con un `Task`
-- si la skill completa bien, el `Task` queda `completed` con un `Artifact` `type=data`
-- si falla, el `Task` queda `failed` con mensaje de error
+- `result` with a `Task`
+- if the skill completes successfully, the `Task` ends up `completed` with an `Artifact` `type=data`
+- if it fails, the `Task` ends up `failed` with an error message
 
-Ejemplo `curl`:
+`curl` example:
 
 ```bash
 curl -X POST http://localhost:5001/ \
@@ -161,9 +163,9 @@ curl -X POST http://localhost:5001/ \
 
 ### `tasks/get`
 
-Consulta una tarea por `id`.
+Looks up a task by `id`.
 
-Entrada:
+Input:
 
 ```json
 { "id": "task-id" }
@@ -171,9 +173,9 @@ Entrada:
 
 ### `tasks/cancel`
 
-Marca una tarea como `canceled`.
+Marks a task as `canceled`.
 
-Entrada:
+Input:
 
 ```json
 { "id": "task-id" }
@@ -181,42 +183,42 @@ Entrada:
 
 ### `agent.health`
 
-Devuelve metadatos de salud del agente, incluyendo skills registradas.
+Returns the agent's health metadata, including registered skills.
 
 ### `agent.hello`
 
-Devuelve metadatos simples del agente; tambien se usa como anuncio al conectar por WebSocket.
+Returns simple agent metadata; it is also used as the announcement on WebSocket connect.
 
 ### `project.info`
 
-Devuelve:
+Returns:
 
 - `agentId`
 - `projectName`
 - `projectPath`
 - `projectType`
-- skills disponibles
+- available skills
 
 ### `project.files`
 
-Lista archivos de un proyecto hasta cierta profundidad.
+Lists a project's files up to a given depth.
 
-Entrada:
+Input:
 
 ```json
 { "depth": 2 }
 ```
 
-Notas:
+Notes:
 
-- ignora `node_modules`, `.git`, `dist`, `.next`, `__pycache__`, `.venv`
-- limita a 50 entradas por nivel
+- ignores `node_modules`, `.git`, `dist`, `.next`, `__pycache__`, `.venv`
+- limits to 50 entries per level
 
 ### `project.search`
 
-Hace un `code-query` contra el proyecto.
+Runs a `code-query` against the project.
 
-Entrada:
+Input:
 
 ```json
 {
@@ -229,9 +231,9 @@ Entrada:
 
 ### `POST /agents`
 
-Registra un agente usando `AgentRegistration`.
+Registers an agent using `AgentRegistration`.
 
-Campos:
+Fields:
 
 - `agentId`
 - `name`
@@ -246,21 +248,21 @@ Campos:
 
 ### `DELETE /agents/:id`
 
-Desregistra un agente.
+Deregisters an agent.
 
 ### `POST /agents/:id/heartbeat`
 
-Actualiza heartbeat y marca al agente como saludable.
+Updates the heartbeat and marks the agent as healthy.
 
 ### `GET /agents`
 
-Lista agentes. Soporta filtros por query string:
+Lists agents. Supports filters via query string:
 
 - `skill`
 - `project`
 - `healthy`
 
-Ejemplo:
+Example:
 
 ```bash
 curl 'http://localhost:4999/agents?skill=endpoint-find&healthy=true'
@@ -268,11 +270,11 @@ curl 'http://localhost:4999/agents?skill=endpoint-find&healthy=true'
 
 ### `GET /agents/:id`
 
-Devuelve un `RegistryEntry` concreto.
+Returns a specific `RegistryEntry`.
 
 ### `GET /health`
 
-Devuelve salud del registry:
+Returns the registry's health:
 
 ```json
 {
@@ -284,9 +286,9 @@ Devuelve salud del registry:
 
 ### `POST /events`
 
-Recibe eventos de tareas enviados por agentes y los retransmite al dashboard via WebSocket.
+Receives task events sent by agents and relays them to the dashboard via WebSocket.
 
-Payload esperado:
+Expected payload:
 
 ```json
 {
@@ -300,6 +302,18 @@ Payload esperado:
 }
 ```
 
+## Registry A2A gateway
+
+The registry exposes each client session (Claude Code, Codex, OpenCode, pi, Antigravity) as an A2A agent, so that an external A2A client can write to it without knowing the channel protocol. If the registry has a token, these endpoints require it like the rest. `curl` examples in [Sharing a registry across machines](./network-hub.md).
+
+| Endpoint | What it does |
+| :--- | :--- |
+| `GET /a2a/:agentId/.well-known/agent-card.json` | The session's agent card. `url` points to `/a2a/:agentId` on `--public-url` (or the request's host). |
+| `POST /a2a/:agentId` · `message/send` | Creates a channel message to the session and returns a `Task` in `submitted`. `message.contextId` continues a thread. `tasks/send` is an alias. |
+| `POST /a2a/:agentId` · `tasks/get` | Returns the `Task`: `working` when the session received it, `completed` with the response when it answered with `reply`, `failed` if delivery failed. |
+
+The `Task` id is the `messageId` of the channel message and `contextId` is the `conversationId`; the gateway keeps no state of its own. `tasks/get` only returns tasks created by the gateway for that session (`-32000` in any other case). A nonexistent session or a message without text gives `-32602`; an unsupported method (`message/stream`, `tasks/cancel`), `-32601`.
+
 ## Registry WebSocket
 
 Endpoint:
@@ -308,7 +322,7 @@ Endpoint:
 ws://localhost:4999/ws
 ```
 
-Eventos emitidos:
+Emitted events:
 
 ```json
 { "type": "snapshot", "agents": [] }
@@ -320,9 +334,9 @@ Eventos emitidos:
 { "type": "task.update", "timestamp": "...", "data": {} }
 ```
 
-## Errores JSON-RPC
+## JSON-RPC errors
 
-Códigos definidos:
+Defined codes:
 
 - `-32700` parse error
 - `-32600` invalid request
@@ -334,10 +348,10 @@ Códigos definidos:
 - `-32002` push notification not supported
 - `-32003` unsupported operation
 
-## Limitaciones conocidas
+## Known limitations
 
-- `message/stream` (SSE de la spec 0.3.0) no está implementado; el card anuncia `capabilities.streaming: false` para que los clientes spec usen `message/send`.
-- `tasks/sendSubscribe` esta declarado en tipos y cliente, pero no esta soportado realmente por el servidor.
-- `A2AClient.sendTaskSubscribe()` asume SSE, pero `AgentServer` no expone ese flujo hoy.
-- La respuesta de `message/send`/`tasks/send` devuelve el `Task` completo y no un stream incremental de artifacts.
-- `securitySchemes`/`security` del card no se emiten: el servidor no implementa auth todavía.
+- `message/stream` (SSE from the 0.3.0 spec) is not implemented; the card advertises `capabilities.streaming: false` so that spec clients use `message/send`.
+- `tasks/sendSubscribe` is declared in the types and the client, but the server does not actually support it.
+- `A2AClient.sendTaskSubscribe()` assumes SSE, but `AgentServer` does not expose that flow today.
+- The response of `message/send`/`tasks/send` returns the complete `Task` and not an incremental stream of artifacts.
+- The card's `securitySchemes`/`security` are not emitted: the server does not implement auth yet.

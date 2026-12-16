@@ -1,127 +1,129 @@
-# Arquitectura
+# Architecture
 
-## Resumen
+> 🌐 **English** · [Español](./architecture.es.md)
 
-`open-agent-bridge` es una plataforma local para descubrimiento y comunicación entre agentes. El sistema se compone de:
+## Overview
 
-- `RegistryServer`: directorio central de agentes y bus de eventos para tiempo real.
-- `AgentServer`: endpoint por proyecto que expone Agent Card, RPC y WebSocket.
-- `A2AClient` y `RegistryClient`: clientes para interactuar con agentes y registry.
-- `McpAgentBridge`: adaptador que expone agentes y skills como herramientas MCP.
-- `dashboard/`: interfaz Vue que consume estado del registry y permite chat básico.
+`open-agent-bridge` is a local platform for discovery and communication between agents. The system is made up of:
 
-## Componentes
+- `RegistryServer`: central agent directory and event bus for real time.
+- `AgentServer`: per-project endpoint that exposes the Agent Card, RPC and WebSocket.
+- `A2AClient` and `RegistryClient`: clients for interacting with agents and the registry.
+- `McpAgentBridge`: adapter that exposes agents and skills as MCP tools.
+- `dashboard/`: Vue interface that consumes registry state and allows basic chat.
+
+## Components
 
 ### RegistryServer
 
-Responsabilidades principales:
+Main responsibilities:
 
-- aceptar registro y desregistro de agentes
-- mantener heartbeat y salud en memoria
-- exponer lista de agentes por HTTP
-- emitir snapshot y eventos por WebSocket
-- servir el dashboard compilado si existe
-- recibir eventos de tareas desde agentes por `POST /events`
+- accept agent registration and deregistration
+- keep heartbeat and health in memory
+- expose the agent list over HTTP
+- emit a snapshot and events over WebSocket
+- serve the compiled dashboard if it exists
+- receive task events from agents through `POST /events`
 
-Implementación principal:
+Main implementation:
 
-- [`src/registry/server.ts`](/Users/kevin/Documents/dev_projects/open-agent-bridge/src/registry/server.ts)
-- [`src/registry/store.ts`](/Users/kevin/Documents/dev_projects/open-agent-bridge/src/registry/store.ts)
-- [`src/registry/events.ts`](/Users/kevin/Documents/dev_projects/open-agent-bridge/src/registry/events.ts)
+- [`src/registry/server.ts`](../src/registry/server.ts)
+- [`src/registry/store.ts`](../src/registry/store.ts)
+- [`src/registry/events.ts`](../src/registry/events.ts)
 
-Política de salud actual:
+Current health policy:
 
-- heartbeat esperado cada 30 segundos desde el agente
-- agente marcado como `unhealthy` después de 90 segundos sin heartbeat
-- agente eliminado después de 5 minutos sin heartbeat
+- heartbeat expected every 30 seconds from the agent
+- agent marked as `unhealthy` after 90 seconds without a heartbeat
+- agent removed after 5 minutes without a heartbeat
 
 ### AgentServer
 
-Cada agente representa un proyecto local y expone:
+Each agent represents a local project and exposes:
 
-- Agent Card en `GET /.well-known/agent-card.json` (spec 0.3.0; `agent.json` como alias legacy)
-- JSON-RPC 2.0 en `POST /`
-- health check en `GET /health`
-- WebSocket en `WS /ws`
+- Agent Card at `GET /.well-known/agent-card.json` (spec 0.3.0; `agent.json` as a legacy alias)
+- JSON-RPC 2.0 at `POST /`
+- health check at `GET /health`
+- WebSocket at `WS /ws`
 
-Responsabilidades:
+Responsibilities:
 
-- detectar tipo y nombre del proyecto
-- construir la Agent Card
-- registrar skills disponibles
-- ejecutar métodos A2A y métodos locales
-- registrar y mantener su presencia en el registry
-- publicar actualizaciones de tareas al registry
+- detect the project type and name
+- build the Agent Card
+- register the available skills
+- execute A2A methods and local methods
+- register and maintain its presence in the registry
+- publish task updates to the registry
 
-Implementación principal:
+Main implementation:
 
-- [`src/agent/server.ts`](/Users/kevin/Documents/dev_projects/open-agent-bridge/src/agent/server.ts)
-- [`src/agent/handlers.ts`](/Users/kevin/Documents/dev_projects/open-agent-bridge/src/agent/handlers.ts)
-- [`src/agent/card.ts`](/Users/kevin/Documents/dev_projects/open-agent-bridge/src/agent/card.ts)
-- [`src/agent/project-detector.ts`](/Users/kevin/Documents/dev_projects/open-agent-bridge/src/agent/project-detector.ts)
+- [`src/agent/server.ts`](../src/agent/server.ts)
+- [`src/agent/handlers.ts`](../src/agent/handlers.ts)
+- [`src/agent/card.ts`](../src/agent/card.ts)
+- [`src/agent/project-detector.ts`](../src/agent/project-detector.ts)
 
 ### Skills
 
-Las skills builtin se cargan desde `createDefaultRegistry()`:
+The builtin skills are loaded from `createDefaultRegistry()`:
 
 - `file-search`
 - `endpoint-find`
 - `code-query`
 - `prompt-execute`
 
-Framework y runtime:
+Framework and runtime:
 
-- [`src/skills/framework.ts`](/Users/kevin/Documents/dev_projects/open-agent-bridge/src/skills/framework.ts)
-- [`src/skills/index.ts`](/Users/kevin/Documents/dev_projects/open-agent-bridge/src/skills/index.ts)
-- [`src/skills/state-graph.ts`](/Users/kevin/Documents/dev_projects/open-agent-bridge/src/skills/state-graph.ts)
+- [`src/skills/framework.ts`](../src/skills/framework.ts)
+- [`src/skills/index.ts`](../src/skills/index.ts)
+- [`src/skills/state-graph.ts`](../src/skills/state-graph.ts)
 
 ### MCP Adapter
 
-`McpAgentBridge` toma el estado del registry y lo traduce a:
+`McpAgentBridge` takes the registry state and translates it into:
 
-- meta-tools MCP
-- tools por skill y por agente
-- resources MCP
-- prompts MCP
+- MCP meta-tools
+- tools per skill and per agent
+- MCP resources
+- MCP prompts
 
-Puede funcionar en:
+It can run over:
 
-- `stdio` para clientes MCP locales
-- HTTP/SSE para clientes remotos o pruebas
+- `stdio` for local MCP clients
+- HTTP/SSE for remote clients or testing
 
-Implementación:
+Implementation:
 
-- [`src/mcp/adapter.ts`](/Users/kevin/Documents/dev_projects/open-agent-bridge/src/mcp/adapter.ts)
+- [`src/mcp/adapter.ts`](../src/mcp/adapter.ts)
 
 ### Dashboard
 
-El dashboard Vue:
+The Vue dashboard:
 
-- escucha el WebSocket del registry
-- muestra agentes y estados de salud
-- muestra eventos `task.update`
-- permite enviar `tasks/send` por HTTP a un agente
+- listens to the registry WebSocket
+- shows agents and health states
+- shows `task.update` events
+- lets you send `tasks/send` over HTTP to an agent
 
-Referencia:
+Reference:
 
 - [`docs/dashboard.md`](dashboard.md)
-- [`dashboard/ARCHITECTURE.md`](/Users/kevin/Documents/dev_projects/open-agent-bridge/dashboard/ARCHITECTURE.md)
+- [`dashboard/ARCHITECTURE.md`](../dashboard/ARCHITECTURE.md)
 
-## Flujo principal
+## Main flow
 
 ```text
-1. RegistryServer arranca en localhost:4999
-2. AgentServer arranca en un proyecto local
-3. AgentServer detecta tipo de proyecto y skills
-4. AgentServer se registra por POST /agents
-5. AgentServer manda heartbeat a /agents/:id/heartbeat
-6. Dashboard y clientes consultan /agents o se suscriben a /ws
-7. Un cliente envia tareas por POST / al agente
-8. El agente ejecuta la skill y publica task.update a /events
-9. El registry retransmite task.update a los dashboards por /ws
+1. RegistryServer starts on localhost:4999
+2. AgentServer starts in a local project
+3. AgentServer detects the project type and skills
+4. AgentServer registers through POST /agents
+5. AgentServer sends a heartbeat to /agents/:id/heartbeat
+6. Dashboard and clients query /agents or subscribe to /ws
+7. A client sends tasks through POST / to the agent
+8. The agent executes the skill and publishes task.update to /events
+9. The registry relays task.update to the dashboards through /ws
 ```
 
-## Protocolos y contratos
+## Protocols and contracts
 
 ### Registry HTTP
 
@@ -141,7 +143,7 @@ Endpoint:
 
 - `WS /ws`
 
-Mensajes emitidos:
+Messages emitted:
 
 - `snapshot`
 - `agent.registered`
@@ -155,7 +157,7 @@ Mensajes emitidos:
 
 Endpoints:
 
-- `GET /.well-known/agent-card.json` (y `agent.json` como alias legacy)
+- `GET /.well-known/agent-card.json` (and `agent.json` as a legacy alias)
 - `POST /`
 - `GET /health`
 
@@ -165,22 +167,22 @@ Endpoint:
 
 - `WS /ws`
 
-Comportamiento actual:
+Current behavior:
 
-- al conectar, el servidor envia `agent.hello`
-- el cliente puede mandar JSON-RPC
-- el servidor responde por el mismo socket
+- on connect, the server sends `agent.hello`
+- the client can send JSON-RPC
+- the server responds over the same socket
 
-## Tipos centrales
+## Core types
 
-Los contratos publicos principales viven en:
+The main public contracts live in:
 
-- [`src/types/a2a.ts`](/Users/kevin/Documents/dev_projects/open-agent-bridge/src/types/a2a.ts)
-- [`src/types/jsonrpc.ts`](/Users/kevin/Documents/dev_projects/open-agent-bridge/src/types/jsonrpc.ts)
-- [`src/types/messages.ts`](/Users/kevin/Documents/dev_projects/open-agent-bridge/src/types/messages.ts)
-- [`src/types/skills.ts`](/Users/kevin/Documents/dev_projects/open-agent-bridge/src/types/skills.ts)
+- [`src/types/a2a.ts`](../src/types/a2a.ts)
+- [`src/types/jsonrpc.ts`](../src/types/jsonrpc.ts)
+- [`src/types/messages.ts`](../src/types/messages.ts)
+- [`src/types/skills.ts`](../src/types/skills.ts)
 
-Tipos clave:
+Key types:
 
 - `AgentCard`
 - `AgentSkill`
@@ -192,18 +194,18 @@ Tipos clave:
 - `SkillDefinition`
 - `SkillContext`
 
-## Decisiones de diseño visibles en el código
+## Design decisions visible in the code
 
-- Todo el sistema esta optimizado para uso local y simple descubrimiento entre procesos.
-- El registry usa memoria en proceso; no hay persistencia.
-- La comunicación entre agentes y dashboard se apoya en HTTP + WebSocket, no en colas externas.
-- MCP es una capa adaptadora; no es el nucleo del sistema.
-- El dashboard depende del registry como fuente unica de verdad para agentes y trazas.
+- The whole system is optimized for local use and simple discovery between processes.
+- The registry uses in-process memory; there is no persistence.
+- Communication between agents and the dashboard relies on HTTP + WebSocket, not on external queues.
+- MCP is an adapter layer; it is not the core of the system.
+- The dashboard depends on the registry as the single source of truth for agents and traces.
 
-## Limitaciones actuales
+## Current limitations
 
-- No hay autenticación.
-- No hay almacenamiento persistente de agentes, tareas ni trazas.
-- El streaming de tareas A2A no esta cerrado de punta a punta.
-- `StateGraph` no implementa un motor completo de convergencia y fan-in.
-- La detección de proyecto es heurística por archivos conocidos.
+- No authentication by default. The registry accepts a shared token so it can be exposed to other machines (see [network-hub.md](./network-hub.md)); there is no per-person identity.
+- There is no persistent storage for agents, tasks or traces.
+- A2A task streaming is not finished end to end.
+- `StateGraph` does not implement a complete convergence and fan-in engine.
+- Project detection is heuristic, based on known files.

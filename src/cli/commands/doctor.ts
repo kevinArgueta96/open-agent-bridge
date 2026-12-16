@@ -13,6 +13,8 @@ import { MCP_SERVER_NAME } from "../lib/mcp-config.js";
 import { claudeSupportsInboxSocket } from "../../client/claude-inbox-socket.js";
 import { codexSupportsDaemon } from "../../client/codex-daemon-socket.js";
 import { loadPromptTemplate, promptTemplatePath, promptTemplateWarnings } from "../../client/prompt-template.js";
+import { defaultRegistryUrl, isLoopbackUrl } from "../../client/remote-config.js";
+import { probeRegistry } from "./remote.js";
 
 function agyPluginList(): string {
   try {
@@ -42,7 +44,7 @@ export function registerDoctorCommand(program: Command): void {
   program
     .command("doctor")
     .description("Diagnose the open-agent-bridge environment (node, PATH, registry, .mcp.json, clients)")
-    .option("--registry-url <url>", "Registry URL", DEFAULT_REGISTRY_URL)
+    .option("--registry-url <url>", "Registry URL", defaultRegistryUrl())
     .option("--json", "Output checks as JSON")
     .action(async (options) => {
       const checks: Check[] = [];
@@ -66,6 +68,16 @@ export function registerDoctorCommand(program: Command): void {
         ok: up,
         detail: up ? options.registryUrl : `down (${options.registryUrl}) — run: oab up`,
       });
+
+      if (up) {
+        const state = await probeRegistry(options.registryUrl);
+        const plainHttp = !isLoopbackUrl(options.registryUrl) && options.registryUrl.startsWith("http://");
+        if (state === "unauthorized") {
+          checks.push({ name: "Registry token", ok: false, detail: "rejected — run: oab remote set <url>" });
+        } else if (plainHttp) {
+          checks.push({ name: "Registry transport", ok: false, detail: "plain http to a remote registry — token and messages travel unencrypted", optional: true });
+        }
+      }
 
       // .mcp.json
       const mcpPath = resolve(".mcp.json");

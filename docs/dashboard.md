@@ -1,37 +1,39 @@
 # Dashboard
 
-## Resumen
+> 🌐 **English** · [Español](./dashboard.es.md)
 
-El dashboard es una SPA Vue 3 para observar agentes conectados, ver eventos de tareas y enviar mensajes simples a un agente.
+## Overview
 
-Tecnologías:
+The dashboard is a Vue 3 SPA for observing connected agents, viewing task events and sending simple messages to an agent.
+
+Technologies:
 
 - Vue 3
 - Pinia
 - Vue Router
 - Vite
 - Tailwind CSS v4
-- `@vueuse/core` para WebSocket
+- `@vueuse/core` for WebSocket
 
-Referencias:
+References:
 
-- [`dashboard/package.json`](/Users/kevin/Documents/dev_projects/open-agent-bridge/dashboard/package.json)
-- [`dashboard/ARCHITECTURE.md`](/Users/kevin/Documents/dev_projects/open-agent-bridge/dashboard/ARCHITECTURE.md)
+- [`dashboard/package.json`](../dashboard/package.json)
+- [`dashboard/ARCHITECTURE.md`](../dashboard/ARCHITECTURE.md)
 
-## Arranque
+## Getting started
 
-### Desarrollo
+### Development
 
 ```bash
 cd dashboard
 pnpm run dev
 ```
 
-Por defecto:
+By default:
 
-- Vite en `http://localhost:5173`
-- proxy a `http://localhost:4999` para `/agents`, `/health`, `/events`
-- proxy WebSocket a `ws://localhost:4999/ws`
+- Vite at `http://localhost:5173`
+- proxy to `http://localhost:4999` for `/agents`, `/health`, `/events`
+- WebSocket proxy to `ws://localhost:4999/ws`
 
 ### Build
 
@@ -40,111 +42,111 @@ cd dashboard
 pnpm run build
 ```
 
-### Servido desde el registry
+### Served from the registry
 
-Si `dashboard/dist` existe, el registry sirve archivos estaticos en:
+If `dashboard/dist` exists, the registry serves static files at:
 
 ```text
 http://localhost:4999/dashboard
 ```
 
-Si no existe, responde:
+If it does not exist, it responds:
 
 ```text
 Dashboard not built. Run: pnpm run build:dashboard
 ```
 
-## Variables de entorno
+## Environment variables
 
-Definidas en [`dashboard/.env.example`](/Users/kevin/Documents/dev_projects/open-agent-bridge/dashboard/.env.example):
+Defined in [`dashboard/.env.example`](../dashboard/.env.example):
 
 - `VITE_REGISTRY_URL=http://localhost:4999`
 - `VITE_REGISTRY_WS=ws://localhost:4999/ws`
 
-Defaults en código:
+Defaults in code:
 
 - registry HTTP: `http://localhost:4999`
 - registry WS: `ws://localhost:4999/ws`
 
-## Vistas
+## Views
 
 ### `DashboardView`
 
-Layout de tres paneles:
+Three-panel layout:
 
-- izquierda: agentes
-- centro: timeline de trazas
-- derecha: chat
+- left: agents
+- center: trace timeline
+- right: chat
 
-Referencia:
+Reference:
 
-- [`dashboard/src/views/DashboardView.vue`](/Users/kevin/Documents/dev_projects/open-agent-bridge/dashboard/src/views/DashboardView.vue)
+- [`dashboard/src/views/DashboardView.vue`](../dashboard/src/views/DashboardView.vue)
 
 ### `AgentDetailView`
 
-Detalle de un agente:
+Details of an agent:
 
-- salud
-- conexión
-- datos del proyecto
-- lista de skills
-- Agent Card completa
+- health
+- connection
+- project data
+- skill list
+- full Agent Card
 
-Referencia:
+Reference:
 
-- [`dashboard/src/views/AgentDetailView.vue`](/Users/kevin/Documents/dev_projects/open-agent-bridge/dashboard/src/views/AgentDetailView.vue)
+- [`dashboard/src/views/AgentDetailView.vue`](../dashboard/src/views/AgentDetailView.vue)
 
 ## Stores
 
 ### `useRegistryStore`
 
-Responsabilidades:
+Responsibilities:
 
-- conectarse a `VITE_REGISTRY_WS`
-- mantener `Map<agentId, RegistryAgent>`
-- procesar `snapshot` y eventos de agente
-- reconectar con backoff exponencial
+- connect to `VITE_REGISTRY_WS`
+- maintain `Map<agentId, RegistryAgent>`
+- process `snapshot` and agent events
+- reconnect with exponential backoff
 
-Referencia:
+Reference:
 
-- [`dashboard/src/stores/registry.ts`](/Users/kevin/Documents/dev_projects/open-agent-bridge/dashboard/src/stores/registry.ts)
+- [`dashboard/src/stores/registry.ts`](../dashboard/src/stores/registry.ts)
 
 ### `useTraceStore`
 
-Responsabilidades:
+Responsibilities:
 
-- escuchar `task.update`
-- mantener buffer circular de eventos
-- filtrar por agente, skill o estado
+- listen for `task.update`
+- maintain a circular buffer of events
+- filter by agent, skill or status
 
-Referencia:
+Reference:
 
-- [`dashboard/src/stores/trace.ts`](/Users/kevin/Documents/dev_projects/open-agent-bridge/dashboard/src/stores/trace.ts)
+- [`dashboard/src/stores/trace.ts`](../dashboard/src/stores/trace.ts)
 
 ### `useChatStore`
 
-Responsabilidades:
+Responsibilities:
 
-- mantener agente seleccionado
-- enviar `tasks/send` por HTTP al agente
-- formatear la respuesta en mensajes de chat
+- keep track of the selected agent
+- send `tasks/send` over HTTP to the agent
+- format the response into chat messages
 
-Referencia:
+Reference:
 
-- [`dashboard/src/stores/chat.ts`](/Users/kevin/Documents/dev_projects/open-agent-bridge/dashboard/src/stores/chat.ts)
+- [`dashboard/src/stores/chat.ts`](../dashboard/src/stores/chat.ts)
 
-## Comportamiento del chat
+## Chat behavior
 
-El chat:
+The chat:
 
-- no usa un protocolo AG-UI real en runtime, aunque haya dependencias relacionadas
-- envia una petición JSON-RPC `tasks/send` por HTTP
-- toma `artifacts` de la respuesta y los concatena a texto
-- modela un estado `streaming` en UI, pero no recibe chunks reales
+- does not use a real AG-UI protocol at runtime, even though there are related dependencies
+- sends a JSON-RPC `tasks/send` request over HTTP
+- takes `artifacts` from the response and concatenates them into text
+- models a `streaming` state in the UI, but does not receive real chunks
 
-Esto debe documentarse como chat sin streaming real.
+This must be documented as chat without real streaming.
 
-## Componentes visibles
+## Visible components
 
 - `AppHeader`
 - `AgentGrid`
@@ -157,22 +159,22 @@ Esto debe documentarse como chat sin streaming real.
 - `AgentSelector`
 - `ChatMessage`
 
-## Flujo de datos
+## Data flow
 
 ```text
 Registry WS (/ws)
-  -> useRegistryStore actualiza agentes
-  -> useTraceStore agrega task.update
+  -> useRegistryStore updates agents
+  -> useTraceStore adds task.update
 
 Chat UI
-  -> POST JSON-RPC tasks/send al AgentServer
-  -> respuesta Task
-  -> artifacts renderizados en el panel derecho
+  -> POST JSON-RPC tasks/send to the AgentServer
+  -> Task response
+  -> artifacts rendered in the right panel
 ```
 
-## Riesgos y limitaciones actuales
+## Current risks and limitations
 
-- Depende totalmente del registry para estado en tiempo real.
-- Si el registry no esta arriba, la UI queda sin agentes ni trazas.
-- El chat no hace streaming verdadero aunque la UI muestre un estado de envio.
-- La ruta `/dashboard` servida por el registry depende de que exista un build previo del dashboard.
+- It depends entirely on the registry for real-time state.
+- If the registry is not up, the UI is left without agents or traces.
+- The chat does not do true streaming even though the UI shows a sending state.
+- The `/dashboard` route served by the registry depends on a previous dashboard build existing.

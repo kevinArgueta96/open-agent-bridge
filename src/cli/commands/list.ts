@@ -4,6 +4,7 @@ import chalk from "chalk";
 import { RegistryClient } from "../../client/registry-client.js";
 import { getPeerType, getPeerTypeLabel } from "../../mcp/adapter.js";
 import type { RegistryEntry } from "../../types/messages.js";
+import { defaultRegistryUrl } from "../../client/remote-config.js";
 
 /** Bridge daemons are plumbing: each pairs 1:1 with the inner MCP client that
  *  already represents the same session, and delivery is redirected to them
@@ -22,7 +23,7 @@ export function registerListCommand(program: Command): void {
     .option("--project <path>", "Filter by project name or path")
     .option("--raw", "Also show bridge daemons and other plumbing entries")
     .option("--json", "Output as JSON")
-    .option("--registry-url <url>", "Registry URL", "http://localhost:4999")
+    .option("--registry-url <url>", "Registry URL", defaultRegistryUrl())
     .action(async (options) => {
       const client = new RegistryClient(options.registryUrl);
 

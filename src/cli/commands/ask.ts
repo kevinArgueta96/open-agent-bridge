@@ -3,6 +3,7 @@ import type { Command } from "commander";
 import chalk from "chalk";
 import { RegistryClient } from "../../client/registry-client.js";
 import { A2AClient } from "../../client/a2a-client.js";
+import { defaultRegistryUrl } from "../../client/remote-config.js";
 
 export function registerAskCommand(program: Command): void {
   program
@@ -12,7 +13,7 @@ export function registerAskCommand(program: Command): void {
     .option("--json", "Output as JSON")
     .option("--stream", "Stream the response")
     .option("--relay", "Send via registry WS relay instead of direct HTTP")
-    .option("--registry-url <url>", "Registry URL", "http://localhost:4999")
+    .option("--registry-url <url>", "Registry URL", defaultRegistryUrl())
     .action(async (agentId: string, message: string, options) => {
       const registry = new RegistryClient(options.registryUrl);
       const startTime = Date.now();

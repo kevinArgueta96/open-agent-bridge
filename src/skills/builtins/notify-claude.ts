@@ -4,8 +4,9 @@ import { z } from "zod";
 import { BaseSkill } from "../framework.js";
 import { RegistryClient } from "../../client/registry-client.js";
 import type { SkillContext } from "../../types/skills.js";
+import { defaultRegistryUrl, registryFetch } from "../../client/remote-config.js";
 
-const REGISTRY_URL = "http://localhost:4999";
+const REGISTRY_URL = defaultRegistryUrl();
 
 const inputSchema = z.object({
   content: z.string().describe("Message content to push to the Claude terminal"),
@@ -17,7 +18,7 @@ const inputSchema = z.object({
   expectsResponse: z.boolean().optional().default(false).describe("Whether the sender expects a reply"),
   responseTimeoutMs: z.number().optional().default(300000).describe("How long to wait for a reply before expiring"),
   meta: z
-    .record(z.unknown())
+    .record(z.string(), z.unknown())
     .optional()
     .describe("Optional metadata to attach (e.g. skill name, task context)"),
 });
@@ -92,7 +93,7 @@ export class NotifyClaudeSkill extends BaseSkill<Input, Output> {
     context.log("info", `Pushing notification to Claude client ${targetClient.agentId.slice(0, 8)}: ${input.content.slice(0, 80)}`);
 
     try {
-      const response = await fetch(`${REGISTRY_URL}/notify-claude`, {
+      const response = await registryFetch(`${REGISTRY_URL}/notify-claude`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),

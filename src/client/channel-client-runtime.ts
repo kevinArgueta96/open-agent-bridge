@@ -1,6 +1,7 @@
 import { EventEmitter } from "node:events";
 import { WebSocket } from "ws";
 import { ChannelTransport } from "./channel-transport.js";
+import { isLoopbackUrl, localHostName } from "./remote-config.js";
 import { ConversationSessionStore, type ConversationSessionState, type ListedConversationSession, type ResolvedReplyContext } from "./conversation-session-store.js";
 import type { AgentMessage, AgentRegistration, ChannelAck, ChannelDeliveryState, ChannelMessage } from "../types/messages.js";
 
@@ -73,6 +74,13 @@ export class ChannelClientRuntime {
   private reconnectAttempts = 0;
   private destroyed = false;
   private currentAgentId: string | null = null;
+
+  /** How peers see this session. On a shared registry the project name alone
+   *  is ambiguous, so the machine goes with it. */
+  private senderName(): string | undefined {
+    const name = this.activeRegistration?.projectName;
+    return name && !isLoopbackUrl(this.transport.getRegistryUrl()) ? `${name}@${localHostName()}` : name;
+  }
   private activeRegistration: AgentRegistration | null = null;
   private heartbeatTimer: NodeJS.Timeout | null = null;
 
@@ -116,16 +124,15 @@ export class ChannelClientRuntime {
           if (this.ws !== ws) return;
           this.ws = null;
           this.emitter.emit("ws.close");
-          if (code === 4001) {
+          if (code === 4001 || code === 4003) {
             console.error(`[ChannelRuntime] WS superseded (4001), stopping reconnect for ${this.currentAgentId}`);
             return;
           }
           this.scheduleReconnect();
         },
-        onError: () => {
-          if (this.ws !== ws) return;
-          this.ws = null;
-        },
+        // `ws` always follows an error with a close. Clearing the socket here
+        // made that close look stale, and a failed connect was never retried.
+        onError: () => {},
       });
       this.ws = ws;
     } catch {
@@ -203,6 +210,9 @@ export class ChannelClientRuntime {
     }
     this.activeRegistration = registration;
     this.currentAgentId = registration.agentId;
+    // First, so a registry that is unreachable right now (hub down, VPN not up
+    // yet) is retried on every beat instead of leaving the session unlisted.
+    this.startHeartbeat(heartbeatMs);
     await this.transport.registerClient(registration);
     // Connect WS now that currentAgentId is set — connectWebSocket will send identify on open.
     this.connect();
@@ -212,7 +222,6 @@ export class ChannelClientRuntime {
     // If the WS was already OPEN before connect() was called (e.g. MCP adapter opens WS in
     // start() before agentId is known), onOpen won't fire again, so identify explicitly here.
     this.identify();
-    this.startHeartbeat(heartbeatMs);
   }
 
   private waitForConnection(timeoutMs: number): Promise<void> {
@@ -282,7 +291,7 @@ export class ChannelClientRuntime {
       messageId: message.messageId,
       replyTo: message.replyTo,
       fromAgentId: this.currentAgentId,
-      fromAgentName: message.fromAgentName ?? this.activeRegistration?.projectName,
+      fromAgentName: message.fromAgentName ?? this.senderName(),
       toAgentId: message.toAgentId,
       taskId: message.taskId,
       kind: message.kind ?? "chat",
@@ -319,7 +328,7 @@ export class ChannelClientRuntime {
     const message = await this.sendMessage({
       conversationId: input.conversationId ?? resolvedContext?.conversationId,
       replyTo: input.replyTo ?? resolvedContext?.replyTo,
-      fromAgentName: this.activeRegistration?.projectName,
+      fromAgentName: this.senderName(),
       toAgentId,
       taskId: input.taskId ?? resolvedContext?.taskId,
       kind: input.kind ?? "chat",
@@ -390,13 +399,21 @@ export class ChannelClientRuntime {
         const connected = await this.transport.sendHeartbeat(this.currentAgentId);
         // A 4001 stops reconnecting so two sessions sharing an agent id don't fight
         // over the socket. Once the registry has none for us, the winner is gone.
-        if (connected === false && !this.ws) this.connect();
+        // A socket we still hold while the registry has none is half-open
+        // (suspend, NAT drop): it will not deliver anything, so replace it.
+        if (connected === false) {
+          const stale = this.ws;
+          this.ws = null;
+          try { stale?.terminate(); } catch { /* already gone */ }
+          this.connect();
+        }
       } catch {
         if (this.activeRegistration) {
           try {
             await this.transport.registerClient(this.activeRegistration);
             // Re-identify on existing WS so agentWsMap is updated in registry
             this.identify();
+            if (!this.ws) this.connect();
           } catch {
             // Ignore; next heartbeat/reconnect will try again.
           }

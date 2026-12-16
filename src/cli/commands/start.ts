@@ -4,6 +4,7 @@ import chalk from "chalk";
 import { AgentServer } from "../../agent/server.js";
 import { RegistryServer } from "../../registry/server.js";
 import { McpAgentBridge } from "../../mcp/adapter.js";
+import { defaultRegistryUrl } from "../../client/remote-config.js";
 
 export function registerStartCommand(program: Command): void {
   program
@@ -12,7 +13,7 @@ export function registerStartCommand(program: Command): void {
     .option("-p, --port <number>", "Port to listen on (default: auto from 5001)", parseInt)
     .option("--registry", "Start the registry server instead of an agent")
     .option("--mcp", "Start MCP adapter for Claude Code / Codex integration")
-    .option("--registry-url <url>", "Registry URL", "http://localhost:4999")
+    .option("--registry-url <url>", "Registry URL", defaultRegistryUrl())
     .option("--claude", "Enable Claude Code AI backend for intelligent agent skills")
     .action(async (projectPath: string | undefined, options) => {
       if (options.registry) {

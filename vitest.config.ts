@@ -1,3 +1,5 @@
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { defineConfig } from "vitest/config";
 
 // Without an explicit exclude, vitest also picked up the COMPILED tests in
@@ -6,6 +8,9 @@ import { defineConfig } from "vitest/config";
 // test count drift with whatever happened to be in dist/.
 export default defineConfig({
   test: {
+    // `oab remote set` stores a shared registry and its token under the config
+    // dir. A test that builds a client with defaults must never find it.
+    env: { XDG_CONFIG_HOME: join(tmpdir(), "oab-vitest-config") },
     include: ["src/**/*.test.ts"],
     exclude: ["**/node_modules/**", "dist/**", "dashboard/**"],
   },

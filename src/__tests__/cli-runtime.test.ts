@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdtempSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,6 +13,7 @@ import {
   isPidAlive,
   whichBinary,
   isOnPath,
+  stopDaemon,
 } from "../cli/lib/runtime.js";
 
 describe("resolveCliEntry", () => {
@@ -23,12 +25,47 @@ describe("resolveCliEntry", () => {
 describe("daemon meta", () => {
   let dir: string;
 
+  // The per-user daemon record lives under HOME: never the real one.
+  const realHome = process.env["HOME"];
+
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), "oab-rt-"));
+    process.env["HOME"] = mkdtempSync(join(tmpdir(), "oab-rt-home-"));
   });
 
   afterEach(() => {
     rmSync(dir, { recursive: true, force: true });
+    rmSync(process.env["HOME"] as string, { recursive: true, force: true });
+    process.env["HOME"] = realHome;
+  });
+
+  it("stops a daemon from a directory other than the one it was started in", async () => {
+    // Stand-in daemon: answers /health on a free port, like a registry would.
+    const child = spawn(
+      process.execPath,
+      ["-e", `const s=require("http").createServer((q,r)=>{r.setHeader("content-type","application/json");r.end('{"status":"ok","agents":0}')}).listen(0,"127.0.0.1",()=>console.log(s.address().port));process.on("SIGTERM",()=>process.exit(0))`],
+      { stdio: ["ignore", "pipe", "ignore"] },
+    );
+    const port = await new Promise<number>((res) => child.stdout.once("data", (d) => res(Number(String(d).trim()))));
+    const exited = new Promise<void>((res) => child.once("exit", () => res()));
+    try {
+      writeDaemonMeta(dir, { pid: child.pid as number, port });
+      const elsewhere = mkdtempSync(join(tmpdir(), "oab-rt-other-"));
+
+      expect(await stopDaemon({ cwd: elsewhere, port })).toEqual({ stopped: true, reason: "stopped" });
+      await exited;
+      expect(isPidAlive(child.pid as number)).toBe(false);
+      rmSync(elsewhere, { recursive: true, force: true });
+    } finally {
+      child.kill("SIGKILL");
+    }
+  });
+
+  it("does not signal a recorded pid when nothing answers on that port", async () => {
+    writeDaemonMeta(dir, { pid: process.pid, port: 1 });
+    const elsewhere = mkdtempSync(join(tmpdir(), "oab-rt-other-"));
+    expect(await stopDaemon({ cwd: elsewhere, port: 1 })).toEqual({ stopped: false, reason: "stale-pid-cleared" });
+    rmSync(elsewhere, { recursive: true, force: true });
   });
 
   it("round-trips pid + port", () => {

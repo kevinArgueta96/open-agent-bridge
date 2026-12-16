@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { hostname } from "node:os";
-import { classify, isAlive, matchesTarget } from "../cli/commands/prune.js";
+import { classify, isAlive, matchesTarget, resolvePids } from "../cli/commands/prune.js";
 import type { RegistryEntry } from "../types/messages.js";
 
 const HOST = hostname();
@@ -85,4 +85,12 @@ describe("matchesTarget", () => {
   it("matches agentId prefix", () => expect(matchesTarget(e, "client-claude-code-327")).toBe(true));
   it("matches name substring (case-insensitive)", () => expect(matchesTarget(e, "ARC")).toBe(true));
   it("does not match unrelated text", () => expect(matchesTarget(e, "providers-web")).toBe(false));
+
+  it("on a shared registry, never trusts a pid or a missing host from an entry", () => {
+    // A live pid that is not one of this machine's oab sessions (here: this test process).
+    const forged = entry({ host: HOST, pid: process.pid });
+    expect(resolvePids(forged, [], new Set(), true)).toEqual([]);
+    expect(resolvePids(forged, [], new Set(), false)).toHaveLength(1);
+    expect(classify(entry({ host: undefined, pid: undefined }), HOST, [], new Set(), true)).toBe("remote");
+  });
 });

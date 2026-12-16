@@ -9,6 +9,10 @@
 
 **Let Claude Code, Codex, OpenCode, pi, and Antigravity (`agy`) talk to each other — over MCP, locally, bidirectionally.**
 
+On one machine out of the box, or **across machines** through a shared registry: a Claude Code session on your laptop can message a Codex session on your desktop. See [Across machines](#across-machines-shared-registry).
+
+📚 **Guides** (English · [Español](./docs/architecture.es.md) — every guide has an `.es.md` twin): [Architecture](./docs/architecture.md) · [CLI reference](./docs/cli-reference.md) · [CLI and operations](./docs/cli-and-operations.md) · [A2A and HTTP API](./docs/a2a-and-api.md) · [Channel messaging flow](./docs/channel-messaging-flow.md) · [Channel reliability](./docs/channel-reliability.md) · [Sharing a registry across machines](./docs/network-hub.md) · [Skills](./docs/skills.md) · [Dashboard](./docs/dashboard.md) · [Development](./docs/development.md).
+
 `open-agent-bridge` is a local communication hub for AI agents. It provides service discovery, bidirectional messaging, and MCP tool exposure so that Claude Code, Codex, OpenCode, pi, and Google Antigravity CLI (`agy`) running in separate projects can delegate tasks, exchange context, and coordinate work without leaving the local machine. A message from one agent starts a new turn in the other's live session, and the answer comes back the same way.
 
 Sessions can be **scoped by `--identity`**: every launcher accepts an identity namespace, and agents only see channel messages from peers sharing the same namespace (default `global`). This gives each ticket/agent its own private inbox.
@@ -469,6 +473,69 @@ How it works:
 > **Implication:** to delegate to a peer running in `ticket-123`, the sender must also run in `ticket-123`. A multi-ticket coordinator would have to send per namespace.
 >
 > **agy:** `antigravity install-plugin` takes no `--identity`, and the plugin's MCP entry sets none. Scoping an agy session to an identity is not verified yet.
+
+### Across machines (shared registry)
+
+By default every machine runs its own registry on `localhost:4999`, and agents only see peers on that machine. To let agents on **different machines** message each other, point all of them at **one registry reachable over the network** (the "hub"). Any mix of clients works: Claude Code on one machine, Codex, OpenCode, pi or Antigravity on another.
+
+```
+ laptop                         desktop (hosts the hub)
+ ┌──────────────────┐           ┌───────────────────────────────┐
+ │ Claude Code      │           │ Codex          Claude Code    │
+ │   └ MCP adapter ─┼── HTTP ──▶│   └ MCP adapter   └ adapter   │
+ └──────────────────┘   + WS    │            ▲          ▲       │
+                                │      registry :5099 (token)   │
+                                └───────────────────────────────┘
+```
+
+Each machine still runs its own agents and adapters; only the registry is shared. Clients make outbound connections only, so they need no open ports. A message arrives the same way as a local one: as a new turn in the recipient's live session.
+
+**1. Start the hub** on the machine that will host it:
+
+```bash
+mkdir -p ~/.config/open-agent-bridge
+openssl rand -hex 32 > ~/.config/open-agent-bridge/hub.token
+chmod 600 ~/.config/open-agent-bridge/hub.token
+
+oab registry start --daemon --port 5099 --host 0.0.0.0 \
+  --token-file ~/.config/open-agent-bridge/hub.token \
+  --public-url http://192.168.1.10:5099        # the address other machines use
+```
+
+Open the port to your network only, e.g. `sudo ufw allow from 192.168.1.0/24 to any port 5099`.
+
+**2. Join from every machine**, the host included, then restart its agents:
+
+```bash
+oab remote set http://192.168.1.10:5099   # prompts for the token
+oab remote show                           # → "Registry reachable, token accepted"
+```
+
+**3. Use it.** `oab list` and `list_agents` now show sessions from every machine, each with its host. Send as usual:
+
+```
+message_client_session(clientId="client-codex-mcp-client-…", message="…")
+```
+
+Things to know:
+
+- **Same identity on both sides.** Sessions only list and accept peers in their own [`--identity`](#identity-scoping---identity) namespace (default `global`). If two machines don't see each other, check this first: `AGENT_BRIDGE_IDENTITY=<name> claude`.
+- **Same OAB version everywhere.** The hub rejects clients too old to present a machine key.
+- Senders appear as `project@machine`, and the same project path on two machines is two sessions. `message_client_session(project=…)` asks for a `clientId` when a project is open on more than one machine.
+- A non-loopback `--host` **requires** a token; the registry refuses to start without one. Use a port other than 4999 if the host also has a local registry: each port keeps its own database.
+- If the hub goes away, sessions keep retrying and rejoin when it is back; nothing starts a local registry in its place. `oab remote clear` returns a machine to its local registry.
+- The hub also exposes every session as an **A2A agent** (`/a2a/:agentId`: agent card, `message/send`, `tasks/get`), so any A2A client holding the token can message a live session and poll for its reply.
+
+**What the hub protects, and what it does not.** It is meant for a few machines that trust each other, on a LAN or a VPN, not for the open internet.
+
+| | |
+|---|---|
+| Shared token | Required for everything except `/health`. Whoever holds it can start turns in agents that read and write their owners' disks. |
+| Machine key | Each machine presents its own key next to the token. The hub binds every session to the machine that registered it, and every conversation to the machines taking part. Another machine with the token cannot read, write, ack or hide a conversation it is not part of, send as someone else's session, connect as it, or overwrite and remove its registration. |
+| Skills | `oab start` agents only take tasks from a registry on their own machine; the hub does not relay them. |
+| Not covered | Scope is the machine, not the person. Display names (`project@machine`) are self-declared. `--identity` is a filter, not a boundary. Broadcasts reach every machine. No TLS (use an HTTPS reverse proxy or a VPN: over plain `http://` the token and messages travel in clear), no rate limiting, and conversations are stored unencrypted on the hub. The dashboard only works against a local, token-less registry. |
+
+Full guide, including A2A examples and known limits: [docs/network-hub.md](./docs/network-hub.md) ([Español](./docs/network-hub.es.md)).
 
 ### Dashboard
 
@@ -1202,7 +1269,7 @@ Activated based on files found in the project root at startup.
 
 ## CLI reference
 
-> 📖 **Full command reference:** [`docs/cli-reference.md`](docs/cli-reference.md) — every command, option, default, and recipe. The table below is a summary.
+> 📖 **Full command reference:** [`docs/cli-reference.md`](docs/cli-reference.md) ([Español](docs/cli-reference.es.md)) — every command, option, default, and recipe. The table below is a summary.
 
 Once installed globally, run `oab <command>` (or `open-agent-bridge <command>`). From a source checkout, `pnpm run dev -- <command>` also works.
 
@@ -1370,9 +1437,9 @@ Test coverage includes: injection prompt contract (`injection-prompt.test.ts`), 
 
 ## Limitations
 
-- **Local only.** The registry, agents, and bridges all run on `localhost`. No remote or cloud deployment is supported in v0.1.
+- **Sharing a registry across machines is for machines that trust each other.** See [Across machines](#across-machines-shared-registry): one shared token plus a per-machine key that keeps a machine out of other machines' sessions and conversations, but no per-person identity, no built-in TLS, no rate limiting, and conversations stored in clear on the registry host. Skilled agents (`oab start`) refuse tasks relayed by a remote registry and listen on `localhost` only, so their skills cannot be called from another machine.
 - **Single registry.** All agents must connect to the same registry instance. Multi-registry federation is not implemented.
-- **No authentication.** All local connections are unauthenticated. Do not expose registry or agent ports beyond `localhost`.
+- **No authentication by default.** A local registry is unauthenticated. To expose one, give it a token (`oab registry start --host … --token-file …`); never expose agent ports.
 - **Volatile agent registry.** The `AgentStore` is in-memory only. Restarting the registry clears all registered agents and heartbeats — agents re-register automatically on reconnect, but any in-flight state is lost. Only channel messages and ACKs (in `channel_messages`, `channel_acks`, `channel_suppressed_conversations`) are persisted to SQLite.
 - **Codex native push needs codex-cli ≥ 0.162 and one live session per project.** Older Codex releases run the TUI in-process, so a plain `codex` there cannot receive automatic turn injection — use `oab codex start`. With two live Codex TUIs in the same project, only the newest one receives messages. A resumed old thread loses to a newer thread that is still loaded, until the daemon restarts. The tmux sidecar fallback polls at a fixed interval and injects follow-ups as synthetic keypresses, which is inherently racy under heavy TUI use.
 - **Claude Code native push is best effort.** It needs Claude Code ≥ 2.1.224 with cross-session messaging on. Claude Code's ingress guard may hold or refuse a peer message depending on the session's permission mode, and the socket returns no confirmation, so `displayed_to_client` means "handed to Claude Code", not "read". Without a socket, live push only works with `oab claude --legacy-channels`; otherwise messages wait in `channel_inbox`.

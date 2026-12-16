@@ -29,6 +29,12 @@ export interface AgentRegistration {
   host?: string;
 }
 
+/** Same machine, as far as the registry can tell. Entries without a host
+ *  (older clients, embedded agents) only pair with other host-less entries. */
+export function sameMachine(a: { host?: string }, b: { host?: string }): boolean {
+  return (a.host ?? "") === (b.host ?? "");
+}
+
 export interface AgentHeartbeat {
   agentId: string;
   timestamp: number;
