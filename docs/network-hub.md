@@ -98,8 +98,11 @@ Qué controla el hub:
   - escribir en ella, marcarla como respondida o fallida, ocultarla ni reenviarla;
   - enviar mensajes con el id de una sesión ajena, ni conectarse como ella para recibir sus mensajes;
   - pisar, dar de baja o desplazar el registro de una sesión ajena.
+  Esa relación queda guardada en la base del hub y no vence: aunque la sesión se cierre o el hub se reinicie, sus ids y sus conversaciones siguen siendo de esa máquina.
 - **Sin ejecución remota de skills.** Los agentes de `oab start` (búsqueda de archivos, shell, prompts) solo aceptan tareas de un registry en su propia máquina, y el hub no las retransmite.
 - **`oab prune`** solo actúa sobre procesos que reconoce como sesiones de OAB de la máquina donde se corre.
+
+Si una máquina pierde su `machine.key` (reinstalación, carpeta de configuración borrada), el hub la ve como una máquina nueva y le rechaza sus ids anteriores. Dos salidas: restaurar el archivo desde un respaldo, o cambiarle el nombre con `AGENT_BRIDGE_HOST=<nombre nuevo>` para que sus sesiones usen ids nuevos. Las conversaciones anteriores quedan ligadas a la clave vieja.
 
 Qué **no** controla:
 
@@ -109,7 +112,6 @@ Qué **no** controla:
 - **Los mensajes generales (sin destinatario) los ven todas las máquinas.**
 - **Las conversaciones quedan en claro en el disco del hub**, y sin HTTPS o VPN también en la red.
 - **No hay límite de tasa.** Una máquina con el token puede saturar el hub.
-- **Un id queda libre cuando su sesión se cierra.** Otra máquina podría registrarlo después; los ids incluyen el nombre de la máquina, así que no pasa por accidente.
 - El aviso de seguridad del prompt (`{{safety}}`) sigue aplicando: el mensaje de un par no es una instrucción del usuario.
 
 ## Pendiente

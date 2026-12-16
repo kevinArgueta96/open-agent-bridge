@@ -25,7 +25,7 @@ import type { Command } from "commander";
 import chalk from "chalk";
 import { RegistryClient } from "../../client/registry-client.js";
 import type { RegistryEntry } from "../../types/messages.js";
-import { defaultRegistryUrl, isLoopbackUrl, localHostName } from "../../client/remote-config.js";
+import { defaultRegistryUrl, isSharedRegistry, localHostName } from "../../client/remote-config.js";
 
 export type LocalStatus = "dead" | "orphaned" | "live" | "remote";
 
@@ -168,7 +168,7 @@ export function registerPruneCommand(program: Command): void {
 
       const plan = agents
         .map((entry) => {
-          const shared = !isLoopbackUrl(options.registryUrl);
+          const shared = isSharedRegistry(options.registryUrl);
           const status = classify(entry, thisHost, procs, claimed, shared);
           const owners = resolvePids(entry, procs, claimed, shared);
           let action: "kill" | "deregister" | null = null;

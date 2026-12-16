@@ -83,10 +83,11 @@ describe("shared registry hardening", () => {
   });
 
   it("an agent only takes tasks from a registry on its own machine", () => {
-    expect(acceptsRegistryTasks("http://localhost:4999")).toBe(true);
-    expect(acceptsRegistryTasks("http://127.0.0.1:5099")).toBe(true);
-    expect(acceptsRegistryTasks("http://192.168.1.37:5099")).toBe(false);
-    expect(acceptsRegistryTasks("https://hub.example.com")).toBe(false);
+    expect(acceptsRegistryTasks("http://localhost:4999", {})).toBe(true);
+    expect(acceptsRegistryTasks("http://192.168.1.10:5099", {})).toBe(false);
+    expect(acceptsRegistryTasks("https://hub.example.com", {})).toBe(false);
+    // The hub's own machine, or an SSH tunnel: loopback, but other machines are on it.
+    expect(acceptsRegistryTasks("http://localhost:5099", { AGENT_BRIDGE_TOKEN: "t" })).toBe(false);
   });
 
   it("does not relay task requests, over HTTP or WebSocket", async () => {
@@ -138,6 +139,8 @@ describe("shared registry: one machine cannot act as, or read, another", () => {
 
   const headers = (machine?: string) => ({
     "Content-Type": "application/json",
+    // No keep-alive: one test restarts the hub on the same port.
+    Connection: "close",
     Authorization: `Bearer ${TOKEN}`,
     ...(machine ? { "X-OAB-Machine": machine } : {}),
   });
@@ -271,10 +274,26 @@ describe("shared registry: one machine cannot act as, or read, another", () => {
     expect((await call("GET", "/agents?project=app", A)).status).toBe(200);
   });
 
-  it("frees an agent id when its session is gone", async () => {
+  it("keeps an id and its threads with their machine after the session closes and the hub restarts", async () => {
     await startHub();
+    const sent = (await (await send(B, { fromAgentId: "b1", toAgentId: "b1", content: "B only" })).json()) as { conversationId: string };
     expect((await call("DELETE", "/agents/b1", B)).status).toBe(200);
-    expect((await call("POST", "/agents", A, session("b1", "alpha", { projectPath: "/x" }))).status).toBe(201);
+
+    const takeover = async () => {
+      expect((await call("POST", "/agents", A, session("b1", "alpha", { projectPath: "/x" }))).status).toBe(403);
+      expect((await call("GET", `/channel/conversations/${sent.conversationId}`, A)).status).toBe(404);
+      const intruder = await connect(A, "b1");
+      expect(await intruder.closed).toBe(4003);
+    };
+    await takeover();
+
+    // Same port, same HOME: the restarted hub reads the same database.
+    await server?.stop();
+    server = new RegistryServer(port, { host: "127.0.0.1", token: TOKEN });
+    await server.start();
+    await takeover();
+    expect((await call("POST", "/agents", B, session("b1", "beta"))).status).toBe(201);
+    expect((await call("GET", `/channel/conversations/${sent.conversationId}`, B)).status).toBe(200);
   });
 });
 

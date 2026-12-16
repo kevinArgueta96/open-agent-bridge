@@ -117,6 +117,13 @@ export function isLoopbackUrl(url: string): boolean {
   }
 }
 
+/** True when other machines can be on this registry: it is on another host, or
+ *  it is reached through loopback but needs a token (the hub's own machine, an
+ *  SSH tunnel). Guards that protect a machine from its peers key off this. */
+export function isSharedRegistry(url: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  return !isLoopbackUrl(url) || tokenFor(url, env) !== undefined;
+}
+
 /** Machine name peers see for this session. Overridable so one machine can
  *  pose as several (tests) or use a friendlier name than its hostname. */
 export function localHostName(env: NodeJS.ProcessEnv = process.env): string {

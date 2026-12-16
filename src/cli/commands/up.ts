@@ -12,7 +12,7 @@ import {
   isPidAlive,
   DEFAULT_REGISTRY_PORT,
 } from "../lib/runtime.js";
-import { defaultRegistryUrl, isLoopbackUrl } from "../../client/remote-config.js";
+import { defaultRegistryUrl, isLoopbackUrl, isSharedRegistry } from "../../client/remote-config.js";
 
 export function registerUpCommand(program: Command): void {
   program
@@ -22,7 +22,7 @@ export function registerUpCommand(program: Command): void {
     .action(async (options) => {
       const port = Number(options.port);
       const remote = defaultRegistryUrl();
-      if (!isLoopbackUrl(remote)) {
+      if (isSharedRegistry(remote)) {
         console.log(chalk.yellow("!") + ` This machine uses the shared registry at ${remote}; nothing to start here.`);
         console.log(chalk.dim("  Check it with: oab remote show   ·   Go back to a local registry: oab remote clear"));
         return;

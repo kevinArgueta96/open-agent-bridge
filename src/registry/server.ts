@@ -79,12 +79,6 @@ export class RegistryServer {
     this.host = options.host ?? "localhost";
     this.channelStore = new ChannelStore(registryDbPath(this.port, REGISTRY_PORT));
     this.access = new HubAccess(this.channelStore);
-    // An id is free again once its session is gone.
-    this.eventBus.on("event", (event: RegistryEvent) => {
-      if (event.type !== "agent.deregistered" && event.type !== "agent.removed") return;
-      const agentId = (event.data as { agentId?: string } | undefined)?.agentId;
-      if (agentId && !this.store.get(agentId)) this.access.release(agentId);
-    });
     this.tokenDigest = options.token ? sha256(options.token) : null;
     // A registry reachable from the network injects turns into agents that can
     // read and write the user's disk — never expose it without a token.
@@ -157,11 +151,12 @@ export class RegistryServer {
     this.app.post("/agents", (req, res) => {
       const registration = req.body as AgentRegistration;
       // The store and every listing assume these exist; one malformed entry
-      // must not make filters throw for everybody.
+      // from another machine must not make filters throw for everybody.
       if (
-        typeof registration?.agentId !== "string" || !registration.agentId || registration.agentId.length > 200 ||
+        this.tokenDigest &&
+        (typeof registration?.agentId !== "string" || !registration.agentId || registration.agentId.length > 200 ||
         typeof registration.name !== "string" || typeof registration.projectPath !== "string" ||
-        !Array.isArray(registration.card?.skills)
+        !Array.isArray(registration.card?.skills))
       ) {
         res.status(400).json({ error: "agentId, name, projectPath and card.skills are required" });
         return;

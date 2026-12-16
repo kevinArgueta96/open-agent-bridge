@@ -6,8 +6,12 @@
 // part in it. Scope is the machine, not the agent: sibling sessions (two Codex
 // threads under one agent id, a Codex inner client and its bridge) share it.
 //
-// ponytail: owners live in memory and are rebuilt as sessions re-register after
-// a restart; per-person tokens are the upgrade if machines stop trusting each other.
+// Both bindings are stored with the conversations and never expire: a session
+// that closed, or a hub that restarted, must not hand its ids and threads to
+// the next machine that asks. Ids embed the machine name, so nobody needs
+// another machine's id back.
+//
+// ponytail: per-person tokens are the upgrade if machines stop trusting each other.
 
 import { createHash } from "node:crypto";
 import type { ChannelConversationSnapshot, ChannelMessage } from "../types/messages.js";
@@ -23,30 +27,26 @@ export function machineIdOf(header: string | string[] | undefined): string | nul
 }
 
 interface AccessStore {
+  ownerOf(agentId: string): string | undefined;
+  setOwner(agentId: string, machine: string): void;
   grantAccess(conversationId: string, machine: string): void;
   accessOf(conversationId: string): ReadonlySet<string>;
   getConversation(conversationId: string): ChannelConversationSnapshot | undefined;
 }
 
 export class HubAccess {
-  private readonly owners = new Map<string, string>();
-
   constructor(private readonly store: AccessStore) {}
 
   ownerOf(agentId: string | undefined): string | undefined {
-    return agentId ? this.owners.get(agentId) : undefined;
+    return agentId ? this.store.ownerOf(agentId) : undefined;
   }
 
   /** Bind `agentId` to `machine`. False when another machine already holds it. */
   claim(agentId: string, machine: string): boolean {
-    const owner = this.owners.get(agentId);
-    if (owner && owner !== machine) return false;
-    this.owners.set(agentId, machine);
-    return true;
-  }
-
-  release(agentId: string): void {
-    this.owners.delete(agentId);
+    const owner = this.store.ownerOf(agentId);
+    if (owner) return owner === machine;
+    this.store.setOwner(agentId, machine);
+    return this.store.ownerOf(agentId) === machine;
   }
 
   /** True when `agentId` belongs to a machine other than `machine`. */

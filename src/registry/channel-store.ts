@@ -28,6 +28,7 @@ export class ChannelStore {
   private db: DatabaseSync;
   private readonly dbPath: string;
   private readonly accessCache = new Map<string, Set<string>>();
+  private readonly ownerCache = new Map<string, string>();
 
   constructor(dbPath = defaultDbPath()) {
     this.dbPath = dbPath;
@@ -65,6 +66,11 @@ export class ChannelStore {
       CREATE TABLE IF NOT EXISTS channel_suppressed_conversations (
         conversation_id TEXT PRIMARY KEY,
         suppressed_at INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS agent_owners (
+        agent_id TEXT PRIMARY KEY,
+        machine TEXT NOT NULL
       );
 
       CREATE TABLE IF NOT EXISTS channel_access (
@@ -329,6 +335,22 @@ export class ChannelStore {
     if (Number(result.changes ?? 0) === 0) return undefined;
 
     return retried;
+  }
+
+  /** The machine an agent id was first registered from on a shared registry.
+   *  Kept for good: an id that outlives its session must not pass to whoever asks next. */
+  ownerOf(agentId: string): string | undefined {
+    if (!this.ownerCache.has(agentId)) {
+      const row = this.db.prepare("SELECT machine FROM agent_owners WHERE agent_id = ?").get(agentId) as { machine: string } | undefined;
+      if (!row) return undefined;
+      this.ownerCache.set(agentId, row.machine);
+    }
+    return this.ownerCache.get(agentId);
+  }
+
+  setOwner(agentId: string, machine: string): void {
+    this.writable(() => this.db.prepare("INSERT OR IGNORE INTO agent_owners (agent_id, machine) VALUES (?, ?)").run(agentId, machine));
+    this.ownerCache.delete(agentId);
   }
 
   /** Machines taking part in a conversation on a shared registry (see hub-access.ts). */

@@ -22,7 +22,7 @@ import { createDefaultRegistry, createClaudeRegistry } from "../skills/index.js"
 import type { BaseSkill } from "../skills/framework.js";
 import type { AgentMessage, ChannelMessage } from "../types/messages.js";
 import { ClaudeProcess } from "../skills/builtins/claude-process.js";
-import { defaultRegistryUrl, isLoopbackUrl, localHostName, registryAuthHeaders, registryFetch } from "../client/remote-config.js";
+import { defaultRegistryUrl, isSharedRegistry, localHostName, registryAuthHeaders, registryFetch } from "../client/remote-config.js";
 
 const REGISTRY_URL = defaultRegistryUrl();
 const HEARTBEAT_INTERVAL_MS = 30_000;
@@ -30,8 +30,8 @@ const HEARTBEAT_INTERVAL_MS = 30_000;
 /** Skills (shell, file search, prompts) run with this user's rights. A task
  *  relayed by a registry on another host comes from whoever holds its token,
  *  so only a registry on this machine may hand tasks to the agent. */
-export function acceptsRegistryTasks(registryUrl: string): boolean {
-  return isLoopbackUrl(registryUrl);
+export function acceptsRegistryTasks(registryUrl: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  return !isSharedRegistry(registryUrl, env);
 }
 const BASE_PORT = 5001;
 const MAX_PORT = 5099;
