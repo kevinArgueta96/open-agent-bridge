@@ -150,7 +150,7 @@ describe("registry token", () => {
   it("lets an A2A client message a session and poll for its reply", async () => {
     const port = await start("s3cret");
     const base = `http://127.0.0.1:${port}`;
-    const auth = { Authorization: "Bearer s3cret", "Content-Type": "application/json" };
+    const auth = { Authorization: "Bearer s3cret", "Content-Type": "application/json", "X-OAB-Machine": "desktop-machine-key-0123456789abcdef" };
     const post = (path: string, body: unknown, headers: Record<string, string> = auth) =>
       fetch(`${base}${path}`, { method: "POST", headers, body: JSON.stringify(body) });
     const rpc = async (method: string, params: unknown, agentId = "client-desktop") =>

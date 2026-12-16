@@ -11,7 +11,8 @@ export class AgentStore {
 
   constructor(private readonly eventBus?: RegistryEventBus) {}
 
-  register(registration: AgentRegistration): RegistryEntry {
+  /** `mayEvict` lets a shared registry keep one machine from displacing another's session. */
+  register(registration: AgentRegistration, mayEvict: (existingId: string) => boolean = () => true): RegistryEntry {
     // Replace stale entries for the same logical runtime.
     // This keeps the dashboard stable when Claude reconnects for the same project.
     // Collect IDs first, then delete — avoids mutating the map during iteration.
@@ -36,7 +37,7 @@ export class AgentStore {
         existing.projectPath === registration.projectPath &&
         sameMachine(existing, registration);
 
-      if (sameClientSession || sameProjectAgent) {
+      if ((sameClientSession || sameProjectAgent) && mayEvict(existingId)) {
         toRemove.push(existingId);
       }
     }

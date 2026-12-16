@@ -124,7 +124,7 @@ export class ChannelClientRuntime {
           if (this.ws !== ws) return;
           this.ws = null;
           this.emitter.emit("ws.close");
-          if (code === 4001) {
+          if (code === 4001 || code === 4003) {
             console.error(`[ChannelRuntime] WS superseded (4001), stopping reconnect for ${this.currentAgentId}`);
             return;
           }

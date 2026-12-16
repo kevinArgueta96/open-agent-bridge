@@ -133,6 +133,13 @@ export function mountA2aGateway(app: Express, deps: A2aGatewayDeps): void {
       return;
     }
     const contextId = message?.contextId ?? params["contextId"];
+    // A caller-chosen contextId must not write into (or revive) a thread the
+    // target session is not part of.
+    const thread = typeof contextId === "string" ? deps.getConversation(contextId) : undefined;
+    if (thread?.messages.length && !thread.messages.some((m) => m.toAgentId === entry.agentId || m.fromAgentId === entry.agentId)) {
+      fail(RpcErrorCodes.INVALID_PARAMS, "contextId belongs to another conversation");
+      return;
+    }
     const sender = message?.metadata?.sender;
     const stored = deps.accept({
       conversationId: typeof contextId === "string" ? contextId : undefined,

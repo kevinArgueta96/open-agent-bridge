@@ -27,6 +27,7 @@ function defaultDbPath(): string {
 export class ChannelStore {
   private db: DatabaseSync;
   private readonly dbPath: string;
+  private readonly accessCache = new Map<string, Set<string>>();
 
   constructor(dbPath = defaultDbPath()) {
     this.dbPath = dbPath;
@@ -64,6 +65,12 @@ export class ChannelStore {
       CREATE TABLE IF NOT EXISTS channel_suppressed_conversations (
         conversation_id TEXT PRIMARY KEY,
         suppressed_at INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS channel_access (
+        conversation_id TEXT NOT NULL,
+        machine TEXT NOT NULL,
+        PRIMARY KEY (conversation_id, machine)
       );
     `);
     return db;
@@ -322,6 +329,27 @@ export class ChannelStore {
     if (Number(result.changes ?? 0) === 0) return undefined;
 
     return retried;
+  }
+
+  /** Machines taking part in a conversation on a shared registry (see hub-access.ts). */
+  grantAccess(conversationId: string, machine: string): void {
+    const cached = this.accessCache.get(conversationId);
+    if (cached?.has(machine)) return;
+    this.writable(() =>
+      this.db.prepare("INSERT OR IGNORE INTO channel_access (conversation_id, machine) VALUES (?, ?)").run(conversationId, machine),
+    );
+    cached?.add(machine);
+  }
+
+  accessOf(conversationId: string): ReadonlySet<string> {
+    let cached = this.accessCache.get(conversationId);
+    if (!cached) {
+      const rows = this.db.prepare("SELECT machine FROM channel_access WHERE conversation_id = ?").all(conversationId) as Array<{ machine: string }>;
+      cached = new Set(rows.map((r) => r.machine));
+      // ponytail: unbounded, one small set per conversation read since start.
+      this.accessCache.set(conversationId, cached);
+    }
+    return cached;
   }
 
   suppressConversation(conversationId: string): boolean {

@@ -11,6 +11,7 @@
  * your agents at someone else's registry.
  */
 
+import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { dirname, join } from "node:path";
@@ -64,9 +65,43 @@ export function tokenFor(url: string, env: NodeJS.ProcessEnv = process.env): str
   return file.token && file.registryUrl && origin(file.registryUrl) === origin(url) ? file.token : undefined;
 }
 
+const machineKeys = new Map<string, string>();
+
+/** This machine's own key for shared registries: generated once, never the
+ *  shared token. The registry ties sessions and conversations to it, so another
+ *  machine holding the token cannot act as this one's sessions or read their threads. */
+export function machineKey(env: NodeJS.ProcessEnv = process.env): string {
+  if (env.AGENT_BRIDGE_MACHINE_KEY) return env.AGENT_BRIDGE_MACHINE_KEY.trim();
+  const path = join(dirname(remoteConfigPath(env)), "machine.key");
+  let key = machineKeys.get(path);
+  if (key) return key;
+  try {
+    key = readFileSync(path, "utf-8").trim();
+  } catch {
+    key = "";
+  }
+  if (key.length < 32) {
+    key = randomBytes(32).toString("hex");
+    try {
+      mkdirSync(dirname(path), { recursive: true });
+      // wx: two sessions starting together must end up with the same key.
+      writeFileSync(path, key, { mode: 0o600, flag: "wx" });
+    } catch {
+      try {
+        const existing = readFileSync(path, "utf-8").trim();
+        if (existing.length >= 32) key = existing;
+      } catch {
+        // Unwritable config dir: the key lasts for this process only.
+      }
+    }
+  }
+  machineKeys.set(path, key);
+  return key;
+}
+
 export function registryAuthHeaders(url: string, env: NodeJS.ProcessEnv = process.env): Record<string, string> {
   const token = tokenFor(url.replace(/^ws/, "http"), env);
-  return token ? { Authorization: `Bearer ${token}` } : {};
+  return token ? { Authorization: `Bearer ${token}`, "X-OAB-Machine": machineKey(env) } : {};
 }
 
 /** `fetch` for registry endpoints: adds the token when one applies to the URL. */

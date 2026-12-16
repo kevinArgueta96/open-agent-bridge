@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   clearRemoteConfig,
   isLoopbackUrl,
+  machineKey,
   LOCAL_REGISTRY_URL,
   registryAuthHeaders,
   registryFetch,
@@ -47,10 +48,20 @@ describe("remote registry config", () => {
 
   it("only sends the saved token to the registry it was saved for", () => {
     writeRemoteConfig({ registryUrl: "https://hub.example", token: "saved" }, env);
-    expect(registryAuthHeaders("https://hub.example/agents", env)).toEqual({ Authorization: "Bearer saved" });
-    expect(registryAuthHeaders("wss://hub.example/ws", env)).toEqual({ Authorization: "Bearer saved" });
+    expect(registryAuthHeaders("https://hub.example/agents", env)).toMatchObject({ Authorization: "Bearer saved" });
+    expect(registryAuthHeaders("wss://hub.example/ws", env)).toMatchObject({ Authorization: "Bearer saved" });
     expect(registryAuthHeaders("https://elsewhere.example/agents", env)).toEqual({});
     expect(registryAuthHeaders("http://localhost:4999/agents", env)).toEqual({});
+  });
+
+  it("presents one stable machine key next to the token, and never without it", () => {
+    writeRemoteConfig({ registryUrl: "https://hub.example", token: "saved" }, env);
+    const key = registryAuthHeaders("https://hub.example/agents", env)["X-OAB-Machine"];
+    expect(key).toMatch(/^[0-9a-f]{64}$/);
+    expect(key).not.toContain("saved");
+    expect(registryAuthHeaders("wss://hub.example/ws", env)["X-OAB-Machine"]).toBe(key);
+    expect(machineKey(env)).toBe(key);
+    expect(registryAuthHeaders("https://elsewhere.example/agents", env)).toEqual({});
   });
 
   it("tells loopback from the network", () => {

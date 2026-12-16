@@ -8,6 +8,7 @@ import { WebSocketServer, WebSocket } from "ws";
 import { AgentStore } from "./store.js";
 import { RegistryEventBus } from "./events.js";
 import { ChannelStore, registryDbPath } from "./channel-store.js";
+import { HubAccess, MACHINE_HEADER, machineIdOf } from "./hub-access.js";
 import { mountA2aGateway } from "./a2a-gateway.js";
 import type { RegistryEvent } from "./events.js";
 import { sameMachine } from "../types/messages.js";
@@ -61,6 +62,7 @@ export class RegistryServer {
   private eventBus = new RegistryEventBus();
   private store = new AgentStore(this.eventBus);
   private channelStore: ChannelStore;
+  private access: HubAccess;
   private app = express();
   private httpServer: ReturnType<typeof createServer> | null = null;
   private healthCheckTimer: NodeJS.Timeout | null = null;
@@ -76,6 +78,13 @@ export class RegistryServer {
   constructor(private readonly port = REGISTRY_PORT, options: RegistryServerOptions = {}) {
     this.host = options.host ?? "localhost";
     this.channelStore = new ChannelStore(registryDbPath(this.port, REGISTRY_PORT));
+    this.access = new HubAccess(this.channelStore);
+    // An id is free again once its session is gone.
+    this.eventBus.on("event", (event: RegistryEvent) => {
+      if (event.type !== "agent.deregistered" && event.type !== "agent.removed") return;
+      const agentId = (event.data as { agentId?: string } | undefined)?.agentId;
+      if (agentId && !this.store.get(agentId)) this.access.release(agentId);
+    });
     this.tokenDigest = options.token ? sha256(options.token) : null;
     // A registry reachable from the network injects turns into agents that can
     // read and write the user's disk — never expose it without a token.
@@ -102,7 +111,6 @@ export class RegistryServer {
   }
 
   private setupRoutes(): void {
-    this.app.use(express.json());
 
     // CORS headers for browser access
     // Open only for the token-less local registry: with a token, no other
@@ -131,6 +139,9 @@ export class RegistryServer {
       res.status(401).json({ error: "Missing or invalid registry token" });
     });
 
+    // After the gate: nobody without the token gets a body parsed.
+    this.app.use(express.json());
+
     // Dashboard static files
     if (existsSync(dashboardDir)) {
       this.app.use("/dashboard", express.static(dashboardDir));
@@ -145,18 +156,47 @@ export class RegistryServer {
     // Register an agent
     this.app.post("/agents", (req, res) => {
       const registration = req.body as AgentRegistration;
-      const entry = this.store.register(registration);
+      // The store and every listing assume these exist; one malformed entry
+      // must not make filters throw for everybody.
+      if (
+        typeof registration?.agentId !== "string" || !registration.agentId || registration.agentId.length > 200 ||
+        typeof registration.name !== "string" || typeof registration.projectPath !== "string" ||
+        !Array.isArray(registration.card?.skills)
+      ) {
+        res.status(400).json({ error: "agentId, name, projectPath and card.skills are required" });
+        return;
+      }
+      const machine = this.machineOf(req);
+      if (this.tokenDigest) {
+        if (!machine) {
+          res.status(400).json({ error: "This registry needs a machine key: update open-agent-bridge on this machine" });
+          return;
+        }
+        if (!this.access.claim(registration.agentId, machine)) {
+          res.status(403).json({ error: "This agent id belongs to a session on another machine" });
+          return;
+        }
+      }
+      const entry = this.store.register(registration, (existingId) => !this.access.isForeign(existingId, machine));
       res.status(201).json(entry);
     });
 
     // Deregister an agent
     this.app.delete("/agents/:id", (req, res) => {
+      if (this.access.isForeign(req.params.id, this.machineOf(req))) {
+        res.status(403).json({ error: "This agent belongs to another machine" });
+        return;
+      }
       const removed = this.store.deregister(req.params.id);
       res.json({ removed });
     });
 
     // Heartbeat
     this.app.post("/agents/:id/heartbeat", (req, res) => {
+      if (this.access.isForeign(req.params.id, this.machineOf(req))) {
+        res.status(403).json({ error: "This agent belongs to another machine" });
+        return;
+      }
       const updated = this.store.heartbeat(req.params.id);
       if (!updated) {
         res.status(404).json({ error: "Agent not found" });
@@ -263,6 +303,10 @@ export class RegistryServer {
         clientName?: string;
       };
 
+      if (this.access.isForeign(agentId, this.machineOf(req))) {
+        res.status(403).json({ error: "This agent belongs to another machine" });
+        return;
+      }
       const event: RegistryEvent = {
         type: "task.update",
         timestamp: timestamp ?? new Date().toISOString(),
@@ -294,6 +338,12 @@ export class RegistryServer {
         res.status(400).json({ error: "content is required" });
         return;
       }
+      const machine = this.machineOf(req);
+      const refusal = this.refusesMessage({ fromAgentId: agentId, conversationId }, machine);
+      if (refusal) {
+        res.status(403).json({ error: refusal });
+        return;
+      }
 
       const { message, created } = this.channelStore.createMessage({
         conversationId,
@@ -315,6 +365,7 @@ export class RegistryServer {
       // to a transient network error), the store returns the original row and we
       // suppress the rebroadcast so receivers don't see it twice.
       if (created) {
+        this.access.grantForMessage(message, machine);
         this.eventBus.broadcast({
           type: "channel.message",
           timestamp: new Date().toISOString(),
@@ -351,7 +402,18 @@ export class RegistryServer {
         return;
       }
 
-      const { message, created } = this.acceptChannelMessage(body);
+      const machine = this.machineOf(req);
+      const refusal = this.refusesMessage(body, machine);
+      if (refusal) {
+        res.status(403).json({ error: refusal });
+        return;
+      }
+      const { message, created } = this.acceptChannelMessage(body, machine);
+      // A repeated messageId echoes the stored row: only to someone in its thread.
+      if (!created && !this.mayUseConversation(message.conversationId, machine)) {
+        res.status(403).json({ error: "Not a participant of this conversation" });
+        return;
+      }
       res.status(created ? 201 : 200).json({ ...message, deduplicated: !created });
     });
 
@@ -362,6 +424,11 @@ export class RegistryServer {
         return;
       }
 
+      const machine = this.machineOf(req);
+      if (!this.mayUseConversation(body.conversationId, machine) || this.access.isForeign(body.actorId, machine)) {
+        res.status(403).json({ error: "Not a participant of this conversation" });
+        return;
+      }
       const ack = this.channelStore.addAck({
         ...body,
         timestamp: body.timestamp ?? Date.now(),
@@ -378,7 +445,8 @@ export class RegistryServer {
 
     this.app.get("/channel/conversations/:id", (req, res) => {
       const snapshot = this.channelStore.getConversation(req.params.id);
-      if (!snapshot) {
+      // Same answer for "missing" and "not yours": ids are not confirmed to outsiders.
+      if (!snapshot || !this.mayUseConversation(req.params.id, this.machineOf(req))) {
         res.status(404).json({ error: "Conversation not found" });
         return;
       }
@@ -387,11 +455,12 @@ export class RegistryServer {
 
     this.app.get("/channel/conversations", (req, res) => {
       const pendingOnly = req.query.pending === "true";
-      res.json(this.channelStore.listConversations({ pendingOnly }));
+      const machine = this.machineOf(req);
+      res.json(this.channelStore.listConversations({ pendingOnly }).filter((c) => this.mayUseConversation(c.conversationId, machine)));
     });
 
     this.app.post("/channel/conversations/:id/suppress", (req, res) => {
-      const suppressed = this.channelStore.suppressConversation(req.params.id);
+      const suppressed = this.mayUseConversation(req.params.id, this.machineOf(req)) && this.channelStore.suppressConversation(req.params.id);
       if (!suppressed) {
         res.status(404).json({ error: "Conversation not found" });
         return;
@@ -407,6 +476,10 @@ export class RegistryServer {
     });
 
     this.app.delete("/channel/conversations/:id/suppress", (req, res) => {
+      if (!this.mayUseConversation(req.params.id, this.machineOf(req))) {
+        res.status(404).json({ error: "Conversation not found" });
+        return;
+      }
       const revived = this.channelStore.reviveConversation(req.params.id);
       this.eventBus.broadcast({
         type: "channel.conversation.revived",
@@ -417,7 +490,9 @@ export class RegistryServer {
     });
 
     this.app.post("/channel/messages/:conversationId/:messageId/retry", (req, res) => {
-      const retried = this.channelStore.retryMessage(req.params.conversationId, req.params.messageId);
+      const retried = this.mayUseConversation(req.params.conversationId, this.machineOf(req))
+        ? this.channelStore.retryMessage(req.params.conversationId, req.params.messageId)
+        : undefined;
       if (!retried) {
         res.status(404).json({ error: "Message not found" });
         return;
@@ -503,7 +578,16 @@ export class RegistryServer {
   /** Store a channel message and deliver it to its recipient. Shared by the
    *  REST route and the A2A gateway so both get the same idempotency, revive
    *  and targeted-delivery behaviour. */
-  private acceptChannelMessage(body: Partial<ChannelMessage>): { message: ChannelMessage; created: boolean } {
+  /** Why a shared registry will not store this message, or null when it will. */
+  private refusesMessage(body: { fromAgentId?: string; conversationId?: string }, machine: string | null): string | null {
+    if (!this.tokenDigest) return null;
+    if (!machine) return "This registry needs a machine key: update open-agent-bridge on this machine";
+    if (this.access.isForeign(body.fromAgentId, machine)) return "fromAgentId belongs to a session on another machine";
+    if (body.conversationId && !this.access.canAccess(body.conversationId, machine)) return "Not a participant of this conversation";
+    return null;
+  }
+
+  private acceptChannelMessage(body: Partial<ChannelMessage>, machine: string | null = null): { message: ChannelMessage; created: boolean } {
     const revived = body.conversationId
       ? this.channelStore.reviveConversation(body.conversationId)
       : false;
@@ -530,6 +614,7 @@ export class RegistryServer {
     // The 200 response below still echoes the canonical persisted message so the
     // caller can treat the retry as success.
     if (created) {
+      this.access.grantForMessage(message, machine);
       // Send revive BEFORE the message so receiving clients clear deletedConversationIds
       // before trackMessage() runs — otherwise the message would be silently dropped.
       if (revived) {
@@ -566,6 +651,8 @@ export class RegistryServer {
     const wss = new WebSocketServer({
       server: this.httpServer,
       path: "/ws",
+      // Channel messages are text turns; the `ws` default of 100 MiB is a gift to anyone connected.
+      maxPayload: 1024 * 1024,
       verifyClient: (info: { req: { headers: { authorization?: string } } }) => this.isAuthorized(info.req.headers.authorization),
     });
 
@@ -596,7 +683,8 @@ export class RegistryServer {
 
     wss.on("close", () => clearInterval(wsPingInterval));
 
-    wss.on("connection", (ws) => {
+    wss.on("connection", (ws, req) => {
+      const machine = this.machineOf(req);
       (ws as any)._isAlive = true;
       ws.on("pong", () => { (ws as any)._isAlive = true; });
       this.wsClients.add(ws);
@@ -609,6 +697,7 @@ export class RegistryServer {
 
       // Subscribe to EventBus and forward events
       const onEvent = (event: RegistryEvent) => {
+        if (this.tokenDigest && !this.mayReceive(event, machine)) return;
         if (ws.readyState === WebSocket.OPEN) {
           ws.send(JSON.stringify(event));
         }
@@ -625,6 +714,13 @@ export class RegistryServer {
             // Same agent re-identifying on the same socket — just ack, no re-mapping
             if (identifiedAgentId === msg.agentId && this.agentWsMap.get(msg.agentId) === ws) {
               ws.send(JSON.stringify({ type: "identified", agentId: msg.agentId }));
+              return;
+            }
+
+            // Identifying routes that agent's messages here and closes its other
+            // socket: only for the machine that registered it.
+            if (this.access.isForeign(msg.agentId, machine)) {
+              ws.close(4003, "This agent id belongs to another machine");
               return;
             }
 
@@ -664,7 +760,8 @@ export class RegistryServer {
                   other.projectPath === identifiedEntry.projectPath &&
                   sameMachine(other, identifiedEntry) &&
                   // Same rule as store.register: two identities are two sessions.
-                  (other.identity ?? "global") === (identifiedEntry.identity ?? "global")
+                  (other.identity ?? "global") === (identifiedEntry.identity ?? "global") &&
+                  !this.access.isForeign(other.agentId, machine)
                 ) {
                   this.store.deregister(other.agentId);
                   const otherWs = this.agentWsMap.get(other.agentId);
@@ -681,7 +778,10 @@ export class RegistryServer {
           }
 
           // Agent-to-agent message relay
-          if (msg.type === "agent.message" && msg.data?.toAgentId && !this.refusesTaskRelay(msg.data)) {
+          if (
+            msg.type === "agent.message" && msg.data?.toAgentId &&
+            !this.refusesTaskRelay(msg.data) && !this.access.isForeign(msg.data.fromAgentId, machine)
+          ) {
             this.sendToAgent(msg.data.toAgentId, msg);
             // Broadcast to dashboard too
             this.eventBus.broadcast({
@@ -779,6 +879,35 @@ export class RegistryServer {
 
     console.error(`[Registry] Listening on http://${this.host}:${this.port}${this.tokenDigest ? " (token required)" : ""}`);
     console.error(`[Registry] Dashboard: http://localhost:${this.port}/dashboard`);
+  }
+
+  /** The calling machine on a shared registry; null locally or when it sent no key. */
+  private machineOf(req: { headers: Record<string, string | string[] | undefined> }): string | null {
+    return this.tokenDigest ? machineIdOf(req.headers[MACHINE_HEADER]) : null;
+  }
+
+  /** Local registry: everything is the one user's. Shared: only the machines in the thread. */
+  private mayUseConversation(conversationId: string, machine: string | null): boolean {
+    return !this.tokenDigest || this.access.canAccess(conversationId, machine);
+  }
+
+  /** Which sockets an event goes to on a shared registry. */
+  private mayReceive(event: RegistryEvent, machine: string | null): boolean {
+    const data = (event.data ?? {}) as Record<string, string | undefined>;
+    switch (event.type) {
+      case "channel.message":
+      case "channel.ack":
+      case "claude.notify":
+      case "channel.conversation.suppressed":
+      case "channel.conversation.revived":
+        return this.access.hasGrant(data["conversationId"], machine);
+      case "agent.message":
+        return machine !== null && [data["toAgentId"], data["fromAgentId"]].some((id) => this.access.ownerOf(id) === machine);
+      case "task.update":
+        return machine !== null && [data["agentId"], data["clientId"]].some((id) => this.access.ownerOf(id) === machine);
+      default:
+        return true;
+    }
   }
 
   /** Task requests run skills on the receiving machine. A shared registry
