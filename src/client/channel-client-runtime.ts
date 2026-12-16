@@ -395,7 +395,10 @@ export class ChannelClientRuntime {
     this.heartbeatTimer = setInterval(async () => {
       if (!this.currentAgentId) return;
       try {
-        await this.transport.sendHeartbeat(this.currentAgentId);
+        const connected = await this.transport.sendHeartbeat(this.currentAgentId);
+        // A 4001 stops reconnecting so two sessions sharing an agent id don't fight
+        // over the socket. Once the registry has none for us, the winner is gone.
+        if (connected === false && !this.ws) this.connect();
       } catch {
         if (this.activeRegistration) {
           try {

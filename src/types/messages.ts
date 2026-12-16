@@ -44,6 +44,9 @@ export interface AgentHeartbeat {
 export interface RegistryEntry extends AgentRegistration {
   lastHeartbeat: number;
   healthy: boolean;
+  /** Has an open socket to the registry right now. Set on listings; a healthy
+   *  client session without one only sees messages on its periodic sync. */
+  connected?: boolean;
 }
 
 export interface AgentListFilter {

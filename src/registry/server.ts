@@ -161,7 +161,9 @@ export class RegistryServer {
         res.status(404).json({ error: "Agent not found" });
         return;
       }
-      res.json({ ok: true, timestamp: Date.now() });
+      // `connected` lets a session that lost its socket (superseded by a sibling
+      // that has since exited) notice nobody is listening for it and reconnect.
+      res.json({ ok: true, timestamp: Date.now(), connected: this.hasLiveSocket(req.params.id) });
     });
 
     // List agents (with optional filters)
@@ -172,7 +174,7 @@ export class RegistryServer {
         healthy: req.query.healthy === "true" ? true : req.query.healthy === "false" ? false : undefined,
         entryType: req.query.entryType as "agent" | "client" | undefined,
       };
-      res.json(this.store.list(filter));
+      res.json(this.store.list(filter).map((entry) => ({ ...entry, connected: this.hasLiveSocket(entry.agentId) })));
     });
 
     // Get specific agent
@@ -764,6 +766,10 @@ export class RegistryServer {
 
     console.error(`[Registry] Listening on http://${this.host}:${this.port}${this.tokenDigest ? " (token required)" : ""}`);
     console.error(`[Registry] Dashboard: http://localhost:${this.port}/dashboard`);
+  }
+
+  private hasLiveSocket(agentId: string): boolean {
+    return this.agentWsMap.get(agentId)?.readyState === WebSocket.OPEN;
   }
 
   /** Send a payload directly to the WS mapped for `agentId`. Returns false and
