@@ -61,7 +61,8 @@ export class ChannelTransport {
     }
   }
 
-  async sendHeartbeat(agentId: string): Promise<void> {
+  /** Resolves whether the registry holds an open socket for this agent (undefined on older registries). */
+  async sendHeartbeat(agentId: string): Promise<boolean | undefined> {
     const response = await fetch(`${this.registryUrl}/agents/${encodeURIComponent(agentId)}/heartbeat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -75,6 +76,8 @@ export class ChannelTransport {
     if (!response.ok) {
       throw new Error(`Heartbeat failed: ${response.status}`);
     }
+    const body = (await response.json().catch(() => null)) as { connected?: boolean } | null;
+    return body?.connected;
   }
 
   async postChannelMessage(message: {

@@ -61,6 +61,9 @@ export function registerListCommand(program: Command): void {
           if (agent.port) console.log(`    Port:    ${agent.port}`);
           console.log(`    Path:    ${agent.projectPath}`);
           console.log(`    Type:    ${agent.projectType}`);
+          if (agent.entryType === "client" && agent.healthy && agent.connected === false) {
+            console.log(chalk.yellow("    Link:    no live connection — messages wait for its next sync (restart the session if this persists)"));
+          }
           if (agent.identity) console.log(`    Identity: ${chalk.magenta(agent.identity)}`);
           const skills = agent.card.skills.map((s) => s.id).join(", ");
           if (skills) console.log(`    Skills:  ${skills}`);
