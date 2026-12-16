@@ -25,7 +25,7 @@ oab registry start --host 0.0.0.0 \
 - Sin token solo responden `/health` (estado y cantidad de agentes) y los archivos estáticos del dashboard, que no llevan datos.
 - Si hay firewall, abrí el puerto solo para tu red, por ejemplo `sudo ufw allow from 192.168.1.0/24 to any port 5099`.
 
-En una red local alcanza con la IP: `--public-url http://192.168.1.37:5099`.
+En una red local alcanza con la IP: `--public-url http://192.168.1.10:5099`.
 
 OAB no termina TLS. Con `http://` el token y los mensajes viajan en claro, así que poné el hub detrás de un proxy con HTTPS (Caddy, nginx) o dentro de una VPN (Tailscale, WireGuard).
 

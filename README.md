@@ -497,7 +497,7 @@ chmod 600 ~/.config/open-agent-bridge/hub.token
 
 oab registry start --daemon --port 5099 --host 0.0.0.0 \
   --token-file ~/.config/open-agent-bridge/hub.token \
-  --public-url http://192.168.1.37:5099        # the address other machines use
+  --public-url http://192.168.1.10:5099        # the address other machines use
 ```
 
 Open the port to your network only, e.g. `sudo ufw allow from 192.168.1.0/24 to any port 5099`.
@@ -505,7 +505,7 @@ Open the port to your network only, e.g. `sudo ufw allow from 192.168.1.0/24 to 
 **2. Join from every machine**, the host included, then restart its agents:
 
 ```bash
-oab remote set http://192.168.1.37:5099   # prompts for the token
+oab remote set http://192.168.1.10:5099   # prompts for the token
 oab remote show                           # → "Registry reachable, token accepted"
 ```
 
