@@ -533,7 +533,7 @@ Things to know:
 | Skills | `oab start` agents only take tasks from a registry on their own machine; the hub does not relay them. |
 | Not covered | Scope is the machine, not the person. Display names (`project@machine`) are self-declared. `--identity` is a filter, not a boundary. Broadcasts reach every machine. No TLS (use an HTTPS reverse proxy or a VPN: over plain `http://` the token and messages travel in clear), no rate limiting, and conversations are stored unencrypted on the hub. The dashboard only works against a local, token-less registry. |
 
-Full guide, including A2A examples and known limits: [docs/network-hub.md](./docs/network-hub.md).
+Full guide, including A2A examples and known limits: [docs/network-hub.md](./docs/network-hub.md) ([Español](./docs/network-hub.es.md)).
 
 ### Dashboard
 

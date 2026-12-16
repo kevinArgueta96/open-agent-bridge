@@ -196,7 +196,7 @@ Siempre se conservan dos cosas: si la plantilla no tiene `{{instructions}}`, se 
 
 ### `remote`
 
-Apunta todos los agentes de esta máquina a un registry compartido con otras. Guía completa: [Registry compartido entre máquinas](./network-hub.md).
+Apunta todos los agentes de esta máquina a un registry compartido con otras. Guía completa: [Registry compartido entre máquinas](./network-hub.es.md).
 
 ```
 oab remote set <url> [--token-file <path>]
@@ -232,7 +232,7 @@ oab registry start [options]
 | `--token-file <path>` | — | Archivo con el token que deben presentar los clientes (`Authorization: Bearer`). Alternativa: `$AGENT_BRIDGE_TOKEN`. |
 | `--public-url <url>` | — | URL con la que otras máquinas llegan al registry; se usa en las agent cards del gateway A2A. |
 
-Ver [Registry compartido entre máquinas](./network-hub.md).
+Ver [Registry compartido entre máquinas](./network-hub.es.md).
 
 ### `registry stop`
 

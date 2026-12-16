@@ -202,7 +202,7 @@ Tipos clave:
 
 ## Limitaciones actuales
 
-- Sin autenticación por defecto. El registry acepta un token compartido para exponerse a otras máquinas (ver [network-hub.md](./network-hub.md)); no hay identidad por persona.
+- Sin autenticación por defecto. El registry acepta un token compartido para exponerse a otras máquinas (ver [network-hub.es.md](./network-hub.es.md)); no hay identidad por persona.
 - No hay almacenamiento persistente de agentes, tareas ni trazas.
 - El streaming de tareas A2A no esta cerrado de punta a punta.
 - `StateGraph` no implementa un motor completo de convergencia y fan-in.

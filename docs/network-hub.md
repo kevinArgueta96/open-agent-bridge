@@ -1,12 +1,14 @@
-# Registry compartido entre máquinas
+# Sharing a registry across machines
 
-Por defecto cada máquina corre su propio registry en `localhost:4999`. Para que agentes en máquinas distintas se manden mensajes, todas apuntan a **un** registry alcanzable por la red (el "hub"). Cada máquina sigue corriendo su agente y su adapter; solo el registry se comparte.
+> 🌐 **English** · [Español](./network-hub.es.md)
 
-Los clientes hacen únicamente conexiones salientes hacia el hub (HTTP y WebSocket), así que ninguna máquina cliente necesita abrir puertos.
+By default every machine runs its own registry on `localhost:4999`. To let agents on different machines message each other, all of them point at **one** registry reachable over the network (the "hub"). Each machine still runs its own agents and adapters; only the registry is shared.
 
-## 1. Levantar el hub
+Clients only make outbound connections to the hub (HTTP and WebSocket), so no client machine needs to open a port.
 
-En la máquina que hará de hub:
+## 1. Start the hub
+
+On the machine that will host it:
 
 ```bash
 openssl rand -hex 32 > ~/.config/open-agent-bridge/hub.token
@@ -17,53 +19,53 @@ oab registry start --host 0.0.0.0 \
   --public-url https://hub.example.com
 ```
 
-- `--host` distinto de localhost **exige** un token; sin él, el registry no arranca.
-- El token también se puede pasar en `$AGENT_BRIDGE_TOKEN`.
-- `--public-url` es la URL con la que los demás llegan al hub; se usa en las agent cards del gateway A2A.
-- `--daemon` lo deja corriendo en segundo plano.
-- Para detenerlo: `oab registry stop --port 5099`, desde cualquier carpeta. Si ya hay un hub corriendo en ese puerto, `registry start` no le cambia el token ni el host: avisa y hay que detenerlo primero. Para cambiar el token, generá uno nuevo, detené el hub, levantalo de nuevo y repetí `oab remote set` en cada máquina; las sesiones abiertas se reconectan solas.
-- `--port` cambia el puerto (por defecto 4999). Si esa máquina ya tiene un registry local en el 4999, usá otro, por ejemplo `--port 5099`: cada puerto tiene su propia base de datos (`registry-<puerto>.sqlite`), así el hub no arrastra las conversaciones viejas del registry local.
-- Sin token solo responden `/health` (estado y cantidad de agentes) y los archivos estáticos del dashboard, que no llevan datos.
-- Si hay firewall, abrí el puerto solo para tu red, por ejemplo `sudo ufw allow from 192.168.1.0/24 to any port 5099`.
+- A `--host` other than localhost **requires** a token; without one the registry does not start.
+- The token can also be passed in `$AGENT_BRIDGE_TOKEN`.
+- `--public-url` is the address other machines use to reach the hub; it goes into the A2A gateway's agent cards.
+- `--daemon` leaves it running in the background.
+- To stop it: `oab registry stop --port 5099`, from any directory. If a hub is already running on that port, `registry start` does not change its token or host: it says so, and you have to stop it first. To rotate the token, generate a new one, stop the hub, start it again and repeat `oab remote set` on every machine; open sessions reconnect on their own.
+- `--port` changes the port (default 4999). If that machine already has a local registry on 4999, use another one, for example `--port 5099`: each port has its own database (`registry-<port>.sqlite`), so the hub does not carry the local registry's old conversations.
+- Without the token, only `/health` (status and agent count) and the dashboard's static files answer. Neither carries data.
+- If there is a firewall, open the port to your network only, for example `sudo ufw allow from 192.168.1.0/24 to any port 5099`.
 
-En una red local alcanza con la IP: `--public-url http://192.168.1.10:5099`.
+On a local network the IP is enough: `--public-url http://192.168.1.10:5099`.
 
-OAB no termina TLS. Con `http://` el token y los mensajes viajan en claro, así que poné el hub detrás de un proxy con HTTPS (Caddy, nginx) o dentro de una VPN (Tailscale, WireGuard).
+OAB does not terminate TLS. Over `http://` the token and the messages travel in clear, so put the hub behind an HTTPS reverse proxy (Caddy, nginx) or inside a VPN (Tailscale, WireGuard).
 
-## 2. Conectar cada máquina
+## 2. Connect each machine
 
 ```bash
-oab remote set https://hub.example.com   # pide el token sin mostrarlo
-oab remote show                          # registry en uso y si acepta el token
+oab remote set https://hub.example.com   # prompts for the token without echoing it
+oab remote show                          # registry in use, and whether it accepts the token
 ```
 
-Después reiniciá los agentes abiertos: recién al arrancar toman el registry compartido. `oab remote clear` vuelve al registry local.
+Then restart the agents that are open: they pick up the shared registry at startup. `oab remote clear` goes back to the local registry.
 
-La máquina que hospeda el hub también corre `oab remote set` contra su propia dirección, igual que las demás.
+The machine hosting the hub also runs `oab remote set` against its own address, like the others.
 
-Todas las máquinas necesitan la misma versión de OAB que el hub. Una versión anterior no presenta la clave de máquina (ver [Seguridad](#seguridad)) y el hub le rechaza el registro.
+Every machine needs the same OAB version as the hub. An older one does not present a machine key (see [Security](#security)) and the hub rejects its registration.
 
-La configuración se guarda en `~/.config/open-agent-bridge/remote.json` (modo 0600) y vale para todos los agentes de la máquina. No hay configuración por proyecto: un repo clonado no puede redirigir tus agentes a otro servidor.
+The configuration is saved in `~/.config/open-agent-bridge/remote.json` (mode 0600) and applies to every agent on the machine. There is no per-project setting: a cloned repo cannot redirect your agents to another server.
 
-Orden de resolución: `--registry-url` → `$AGENT_BRIDGE_REGISTRY_URL` y `$AGENT_BRIDGE_TOKEN` → `remote.json` → `http://localhost:4999`. El token guardado solo se envía al registry para el que se guardó.
+Resolution order: `--registry-url` → `$AGENT_BRIDGE_REGISTRY_URL` and `$AGENT_BRIDGE_TOKEN` → `remote.json` → `http://localhost:4999`. The saved token is only sent to the registry it was saved for.
 
-Si el hub no responde, **no** se levanta un registry local en su lugar: la sesión parecería conectada sin hablar con nadie.
+If the hub does not answer, **no** local registry is started in its place: the session would look connected while talking to nobody.
 
-## 3. Mensajes entre máquinas
+## 3. Messages between machines
 
-`list_agents` muestra una línea `Host:` en las sesiones de otras máquinas, y el remitente de cada mensaje aparece como `proyecto@máquina`.
+`list_agents` shows a `Host:` line for sessions on other machines, and the sender of each message appears as `project@machine`.
 
-- El id de una sesión incluye el nombre de la máquina cuando el registry es remoto, de modo que la misma ruta de proyecto en dos máquinas son dos sesiones. Los ids locales no cambian.
-- `message_client_session(project=...)` falla y pide `clientId` si el proyecto está abierto en más de una máquina.
-- `$AGENT_BRIDGE_HOST` cambia el nombre con el que se presenta la máquina (por defecto, su hostname).
-- `oab prune` solo toca las sesiones de la máquina donde se corre.
-- `--identity` sigue funcionando igual, y es lo primero que conviene revisar si dos máquinas no se ven: las sesiones solo listan y aceptan mensajes de su misma identidad (por defecto `global`). Para una prueba rápida: `AGENT_BRIDGE_IDENTITY=<nombre> claude`. Es un filtro para ordenar el trabajo, no una barrera de seguridad.
-- Si el hub se cae o la red se corta, las sesiones reintentan solas y vuelven a registrarse cuando el hub responde (hasta un minuto). Los mensajes que quedaron guardados se entregan al reconectar.
-- `oab up` no hace nada en una máquina configurada con un hub: el registry corre en otra parte.
+- A session's id includes the machine name when the registry is remote, so the same project path on two machines is two sessions. Local ids do not change.
+- `message_client_session(project=...)` fails and asks for a `clientId` when the project is open on more than one machine.
+- `$AGENT_BRIDGE_HOST` changes the name a machine presents itself with (its hostname by default).
+- `oab prune` only touches sessions of the machine it runs on.
+- `--identity` works as before, and it is the first thing to check when two machines do not see each other: sessions only list and accept messages from their own identity (`global` by default). For a quick test: `AGENT_BRIDGE_IDENTITY=<name> claude`. It is a filter to organise work, not a security boundary.
+- If the hub goes down or the network drops, sessions retry on their own and register again once the hub answers (within about a minute). Messages stored in the meantime are delivered on reconnect.
+- `oab up` does nothing on a machine configured for a hub: the registry runs elsewhere.
 
-## 4. Clientes A2A externos
+## 4. External A2A clients
 
-El hub expone cada sesión como un agente A2A (JSON-RPC, spec 0.3.0), con el mismo token:
+The hub exposes every session as an A2A agent (JSON-RPC, spec 0.3.0), behind the same token:
 
 ```bash
 HUB=https://hub.example.com
@@ -73,52 +75,53 @@ curl -H "$AUTH" $HUB/a2a/<agentId>/.well-known/agent-card.json
 
 curl -H "$AUTH" -H 'Content-Type: application/json' $HUB/a2a/<agentId> -d '{
   "jsonrpc": "2.0", "id": 1, "method": "message/send",
-  "params": { "message": { "role": "user", "parts": [{ "kind": "text", "text": "¿Qué hora es?" }] } }
+  "params": { "message": { "role": "user", "parts": [{ "kind": "text", "text": "What time is it?" }] } }
 }'
 # → Task { id, contextId, status.state: "submitted" }
 
 curl -H "$AUTH" -H 'Content-Type: application/json' $HUB/a2a/<agentId> -d '{
   "jsonrpc": "2.0", "id": 2, "method": "tasks/get", "params": { "id": "<task id>" }
 }'
-# → status.state: "working" | "completed" (con la respuesta en status.message y artifacts)
+# → status.state: "working" | "completed" (the answer is in status.message and artifacts)
 ```
 
-El mensaje arranca un turno en la sesión viva, igual que el de cualquier otro agente, y la sesión responde con su tool `reply` de siempre. Para seguir el mismo hilo, mandá `message.contextId` con el `contextId` de la Task anterior.
+The message starts a turn in the live session, like a message from any other agent, and the session answers with its usual `reply` tool. To continue the same thread, send `message.contextId` with the `contextId` of the previous Task. It must be a thread that session is part of.
 
-No hay streaming (`message/stream`), push notifications ni `tasks/cancel`: el cliente consulta `tasks/get`.
+There is no streaming (`message/stream`), no push notifications and no `tasks/cancel`: the client polls `tasks/get`.
 
-## Seguridad
+## Security
 
-El hub está pensado para **pocas máquinas que confían entre sí** (las tuyas, o las de un equipo chico) en una red local o una VPN. No es un servicio para exponer a internet.
+The hub is meant for **a few machines that trust each other** (yours, or a small team's) on a local network or a VPN. It is not a service to expose to the internet.
 
-Qué controla el hub:
+What the hub enforces:
 
-- **Token compartido.** Sin él no se entra. Quien lo tiene puede listar las sesiones y escribirles, es decir, arrancar turnos en agentes que leen y escriben el disco de sus dueños. Si se filtra, generá uno nuevo en el hub y repetí `oab remote set` en cada máquina.
-- **Clave de máquina.** Cada máquina genera la suya la primera vez (`~/.config/open-agent-bridge/machine.key`) y la presenta junto al token. El hub ata cada sesión a la máquina que la registró y cada conversación a las máquinas que participan. Otra máquina con el token **no** puede:
-  - leer una conversación en la que no participa, ni recibir sus eventos;
-  - escribir en ella, marcarla como respondida o fallida, ocultarla ni reenviarla;
-  - enviar mensajes con el id de una sesión ajena, ni conectarse como ella para recibir sus mensajes;
-  - pisar, dar de baja o desplazar el registro de una sesión ajena.
-  Esa relación queda guardada en la base del hub y no vence: aunque la sesión se cierre o el hub se reinicie, sus ids y sus conversaciones siguen siendo de esa máquina.
-- **Sin ejecución remota de skills.** Los agentes de `oab start` (búsqueda de archivos, shell, prompts) solo aceptan tareas de un registry en su propia máquina, y el hub no las retransmite.
-- **`oab prune`** solo actúa sobre procesos que reconoce como sesiones de OAB de la máquina donde se corre.
+- **Shared token.** Nothing gets in without it. Whoever holds it can list sessions and write to them, which means starting turns in agents that read and write their owners' disks. If it leaks, generate a new one on the hub and repeat `oab remote set` on every machine.
+- **Machine key.** Each machine generates its own the first time (`~/.config/open-agent-bridge/machine.key`) and presents it next to the token. The hub binds every session to the machine that registered it, and every conversation to the machines taking part. Another machine holding the token **cannot**:
+  - read a conversation it is not part of, or receive its events;
+  - write into it, mark it answered or failed, hide it or replay it;
+  - send messages under another session's id, or connect as that session to receive its messages;
+  - overwrite, deregister or displace another session's registration.
 
-Si una máquina pierde su `machine.key` (reinstalación, carpeta de configuración borrada), el hub la ve como una máquina nueva y le rechaza sus ids anteriores. Dos salidas: restaurar el archivo desde un respaldo, o cambiarle el nombre con `AGENT_BRIDGE_HOST=<nombre nuevo>` para que sus sesiones usen ids nuevos. Las conversaciones anteriores quedan ligadas a la clave vieja.
+  That binding is stored in the hub's database and does not expire: after a session closes or the hub restarts, its ids and conversations still belong to that machine.
+- **No remote skill execution.** `oab start` agents (file search, shell, prompts) only take tasks from a registry on their own machine, and the hub does not relay them.
+- **`oab prune`** only acts on processes it recognises as OAB sessions of the machine it runs on.
 
-Qué **no** controla:
+If a machine loses its `machine.key` (reinstall, deleted config directory), the hub sees it as a new machine and refuses its previous ids. Two ways out: restore the file from a backup, or give the machine a new name with `AGENT_BRIDGE_HOST=<new name>` so its sessions get new ids. Earlier conversations stay bound to the old key.
 
-- **El alcance es la máquina, no la persona ni la sesión.** Todas las sesiones de una máquina ven las conversaciones de esa máquina. Dos personas que comparten una máquina no están separadas.
-- **El nombre que se muestra no está verificado.** `proyecto@máquina` y el `Host:` de la lista los escribe quien se registra. Lo que el hub garantiza es que nadie usa el id de una sesión ajena, no que el nombre sea cierto.
-- **La identidad (`--identity`) es un filtro.** La elige quien envía; no separa equipos que no se confían.
-- **Los mensajes generales (sin destinatario) los ven todas las máquinas.**
-- **Las conversaciones quedan en claro en el disco del hub**, y sin HTTPS o VPN también en la red.
-- **No hay límite de tasa.** Una máquina con el token puede saturar el hub.
-- El aviso de seguridad del prompt (`{{safety}}`) sigue aplicando: el mensaje de un par no es una instrucción del usuario.
+What it does **not** enforce:
 
-## Pendiente
+- **Scope is the machine, not the person or the session.** Every session on a machine sees that machine's conversations. Two people sharing one machine are not separated.
+- **Display names are not verified.** `project@machine` and the `Host:` line are written by whoever registers. The hub guarantees that nobody uses another session's id, not that the name is true.
+- **Identity (`--identity`) is a filter.** The sender picks it; it does not separate teams that do not trust each other.
+- **Broadcast messages (no recipient) reach every machine.**
+- **Conversations are stored in clear on the hub's disk**, and without HTTPS or a VPN they are in clear on the network too.
+- **There is no rate limiting.** A machine with the token can flood the hub.
+- The prompt's safety notice (`{{safety}}`) still applies: a peer's message is not an instruction from the user.
 
-- El dashboard solo funciona contra un registry local sin token.
-- Tokens por persona, verificación del remitente y límites de tasa.
-- Streaming A2A; una tarea A2A sin respuesta no pasa a `failed` por tiempo.
-- El vencimiento de un mensaje lo fija el reloj de quien envía: con relojes desfasados varios minutos entre máquinas, un mensaje puede vencer antes de tiempo.
-- `oab ask`, `delegate` y `health` hacia agentes con skills de otra máquina no funcionan: esos agentes solo escuchan en su propio `localhost`.
+## Not done yet
+
+- The dashboard only works against a local registry without a token.
+- Per-person tokens, sender verification and rate limits.
+- A2A streaming; an unanswered A2A task never times out to `failed`.
+- A message's expiry is set by the sender's clock: with clocks several minutes apart between machines, a message can expire early.
+- `oab ask`, `delegate` and `health` towards skilled agents on another machine do not work: those agents only listen on their own `localhost`.

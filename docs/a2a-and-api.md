@@ -302,7 +302,7 @@ Payload esperado:
 
 ## Gateway A2A del registry
 
-El registry expone cada sesión de cliente (Claude Code, Codex, OpenCode, pi, Antigravity) como un agente A2A, para que un cliente A2A externo le escriba sin conocer el protocolo de canal. Si el registry tiene token, estos endpoints lo exigen como el resto. Ejemplos con `curl` en [Registry compartido entre máquinas](./network-hub.md).
+El registry expone cada sesión de cliente (Claude Code, Codex, OpenCode, pi, Antigravity) como un agente A2A, para que un cliente A2A externo le escriba sin conocer el protocolo de canal. Si el registry tiene token, estos endpoints lo exigen como el resto. Ejemplos con `curl` en [Registry compartido entre máquinas](./network-hub.es.md).
 
 | Endpoint | Qué hace |
 | :--- | :--- |
