@@ -95,4 +95,24 @@ describe("ConversationSessionStore.trackMessage — pending default", () => {
     expect(ackedState.pendingMessageIds).not.toContain("msg-6");
     expect(ackedState.awaitingReply).toBe(false);
   });
+
+  it("does not report the previous message's ack state for a new message", () => {
+    const store = new ConversationSessionStore();
+    store.trackMessage(makeMessage({ messageId: "msg-1", expectsResponse: false }));
+    store.trackAck({ conversationId: "conv-A", messageId: "msg-1", state: "displayed_to_client", actorId: "x", actorType: "bridge", timestamp: Date.now() });
+
+    const state = store.trackMessage(makeMessage({ messageId: "msg-2" }))!;
+
+    expect(state.lastAckState).toBeUndefined();
+  });
+
+  it("keeps the ack state when the new message is a reply", () => {
+    const store = new ConversationSessionStore();
+    store.trackMessage(makeMessage({ messageId: "msg-1" }));
+    store.trackAck({ conversationId: "conv-A", messageId: "msg-1", state: "answered", actorId: "x", actorType: "client", timestamp: Date.now() });
+
+    const state = store.trackMessage(makeMessage({ messageId: "msg-2", replyTo: "msg-1", expectsResponse: false }))!;
+
+    expect(state.lastAckState).toBe("answered");
+  });
 });

@@ -52,6 +52,10 @@ export class ConversationSessionStore {
     const session = this.ensureConversation(message.conversationId);
     if (!session.state.messageIds.includes(message.messageId)) {
       session.state.messageIds.push(message.messageId);
+      // lastAckState is per conversation: without this, a new message reports the
+      // previous one's "displayed_to_client" before it has a single ack of its own.
+      // Replies are left alone — the "answered" ack they close may land first.
+      if (!message.replyTo) session.state.lastAckState = undefined;
     }
 
     session.state.lastMessageId = message.messageId;
