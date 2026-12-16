@@ -30,6 +30,12 @@ export function registerRegistryCommand(program: Command): void {
         const { alreadyRunning, pid } = await startDaemon({ port, extraArgs });
         if (alreadyRunning) {
           console.log(chalk.green("✓") + ` Registry already running on http://localhost:${port}`);
+          if (extraArgs.length > 0) {
+            // Saying only "already running" after a new --token-file looked like the token had been applied.
+            console.log(chalk.yellow("⚠") + " It keeps the host and token it was started with; the options given here were NOT applied.");
+            console.log(chalk.dim(`  To apply them: oab registry stop --port ${port}, then run this command again.`));
+            process.exitCode = 1;
+          }
         } else {
           console.log(chalk.green("✓") + ` Registry daemon started on http://localhost:${port}` + chalk.dim(` (pid ${pid})`));
         }
@@ -54,12 +60,13 @@ export function registerRegistryCommand(program: Command): void {
   registry
     .command("stop")
     .description("Stop the background registry daemon")
-    .action(async () => {
-      const res = await stopDaemon();
+    .option("-p, --port <number>", "Port of the registry to stop (default: the one started from this directory, else 4999)", parseInt)
+    .action(async (options) => {
+      const res = await stopDaemon({ port: options.port });
       if (res.stopped) {
         console.log(chalk.green("✓") + " Registry stopped");
       } else if (res.reason === "not-running") {
-        console.log(chalk.dim("Registry was not running"));
+        console.log(chalk.dim(`Registry was not running on port ${options.port ?? DEFAULT_REGISTRY_PORT}`) + (options.port ? "" : chalk.dim("  (another port? pass --port)")));
       } else if (res.reason === "stale-pid-cleared") {
         console.log(chalk.yellow("⚠") + " Cleared a stale PID file (process was already gone)");
       } else {

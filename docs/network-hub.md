@@ -21,6 +21,7 @@ oab registry start --host 0.0.0.0 \
 - El token también se puede pasar en `$AGENT_BRIDGE_TOKEN`.
 - `--public-url` es la URL con la que los demás llegan al hub; se usa en las agent cards del gateway A2A.
 - `--daemon` lo deja corriendo en segundo plano.
+- Para detenerlo: `oab registry stop --port 5099`, desde cualquier carpeta. Si ya hay un hub corriendo en ese puerto, `registry start` no le cambia el token ni el host: avisa y hay que detenerlo primero. Para cambiar el token, generá uno nuevo, detené el hub, levantalo de nuevo y repetí `oab remote set` en cada máquina; las sesiones abiertas se reconectan solas.
 - `--port` cambia el puerto (por defecto 4999). Si esa máquina ya tiene un registry local en el 4999, usá otro, por ejemplo `--port 5099`: cada puerto tiene su propia base de datos (`registry-<puerto>.sqlite`), así el hub no arrastra las conversaciones viejas del registry local.
 - Sin token solo responden `/health` (estado y cantidad de agentes) y los archivos estáticos del dashboard, que no llevan datos.
 - Si hay firewall, abrí el puerto solo para tu red, por ejemplo `sudo ufw allow from 192.168.1.0/24 to any port 5099`.

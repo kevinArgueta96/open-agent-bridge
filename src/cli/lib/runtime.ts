@@ -6,6 +6,7 @@
 // and the launchers can manage it without a dedicated terminal.
 import { spawn, execFileSync } from "node:child_process";
 import { openSync, existsSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { RegistryClient } from "../../client/registry-client.js";
@@ -57,6 +58,22 @@ export function readDaemonMeta(cwd: string = process.cwd()): DaemonMeta | null {
   }
 }
 
+/** Per-user record of the daemon on a port. The cwd one above is only found
+ *  from the directory the daemon was started in; a hub started from a repo and
+ *  stopped from a home directory was reported as "not running". */
+function userMetaPath(port: number): string {
+  return join(homedir(), ".open-agent-bridge", `daemon-${port}.json`);
+}
+
+function readUserMeta(port: number): DaemonMeta | null {
+  try {
+    const meta = JSON.parse(readFileSync(userMetaPath(port), "utf-8")) as Partial<DaemonMeta>;
+    return Number.isInteger(meta.pid) && (meta.pid as number) > 0 ? { pid: meta.pid as number, port } : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Convenience: just the daemon PID, or null. */
 export function readPid(cwd: string = process.cwd()): number | null {
   return readDaemonMeta(cwd)?.pid ?? null;
@@ -65,6 +82,12 @@ export function readPid(cwd: string = process.cwd()): number | null {
 export function writeDaemonMeta(cwd: string, meta: DaemonMeta): void {
   mkdirSync(stateDir(cwd), { recursive: true });
   writeFileSync(metaFilePath(cwd), JSON.stringify(meta) + "\n", "utf-8");
+  try {
+    mkdirSync(dirname(userMetaPath(meta.port)), { recursive: true });
+    writeFileSync(userMetaPath(meta.port), JSON.stringify(meta) + "\n", "utf-8");
+  } catch {
+    /* the cwd record still works from the start directory */
+  }
 }
 
 export function clearDaemonMeta(cwd: string = process.cwd()): void {
@@ -162,19 +185,28 @@ export type StopReason =
 /** Stop the daemon via its meta file. Always clears a stale meta file. The
  *  down-poll targets the port the daemon was actually started on. */
 export async function stopDaemon(
-  opts: { cwd?: string; registryUrl?: string } = {},
+  opts: { cwd?: string; registryUrl?: string; port?: number } = {},
 ): Promise<{ stopped: boolean; reason: StopReason }> {
   const cwd = resolve(opts.cwd ?? process.cwd());
-  const meta = readDaemonMeta(cwd);
-  const registryUrl = opts.registryUrl ?? (meta ? `http://localhost:${meta.port}` : DEFAULT_REGISTRY_URL);
+  const local = readDaemonMeta(cwd);
+  const port = opts.port ?? local?.port ?? DEFAULT_REGISTRY_PORT;
+  const fromCwd = local?.port === port;
+  const meta = fromCwd ? local : readUserMeta(port);
+  const clear = () => {
+    if (fromCwd) clearDaemonMeta(cwd);
+    rmSync(userMetaPath(port), { force: true });
+  };
+  const registryUrl = opts.registryUrl ?? `http://localhost:${port}`;
 
   if (meta === null) {
     if (await isRegistryUp(registryUrl)) return { stopped: false, reason: "running-without-pidfile" };
     return { stopped: false, reason: "not-running" };
   }
 
-  if (!isPidAlive(meta.pid)) {
-    clearDaemonMeta(cwd);
+  // The per-user record outlives reboots, and pids get reused: only signal the
+  // recorded pid while a registry actually answers on that port.
+  if (!isPidAlive(meta.pid) || (!fromCwd && !(await isRegistryUp(registryUrl)))) {
+    clear();
     return { stopped: false, reason: "stale-pid-cleared" };
   }
 
@@ -192,7 +224,7 @@ export async function stopDaemon(
       /* ignore */
     }
   }
-  clearDaemonMeta(cwd);
+  clear();
   return { stopped: true, reason: "stopped" };
 }
 
