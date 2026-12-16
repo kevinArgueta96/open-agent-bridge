@@ -10,6 +10,13 @@ import type {
   ChannelMessage,
 } from "../types/messages.js";
 
+/** One database per registry. A second registry on the same machine (a hub on
+ *  its own port next to the local one) must not serve the first one's threads. */
+export function registryDbPath(port: number, defaultPort = 4999): string {
+  const name = port === defaultPort ? "registry.sqlite" : `registry-${port}.sqlite`;
+  return resolve(homedir(), ".open-agent-bridge", name);
+}
+
 function defaultDbPath(): string {
   // Per-user, NOT process.cwd(): the registry is one shared daemon, and a
   // cwd-relative DB lands inside whatever project it happened to start from —

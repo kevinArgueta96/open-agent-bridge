@@ -130,10 +130,9 @@ export class ChannelClientRuntime {
           }
           this.scheduleReconnect();
         },
-        onError: () => {
-          if (this.ws !== ws) return;
-          this.ws = null;
-        },
+        // `ws` always follows an error with a close. Clearing the socket here
+        // made that close look stale, and a failed connect was never retried.
+        onError: () => {},
       });
       this.ws = ws;
     } catch {
@@ -211,6 +210,9 @@ export class ChannelClientRuntime {
     }
     this.activeRegistration = registration;
     this.currentAgentId = registration.agentId;
+    // First, so a registry that is unreachable right now (hub down, VPN not up
+    // yet) is retried on every beat instead of leaving the session unlisted.
+    this.startHeartbeat(heartbeatMs);
     await this.transport.registerClient(registration);
     // Connect WS now that currentAgentId is set — connectWebSocket will send identify on open.
     this.connect();
@@ -220,7 +222,6 @@ export class ChannelClientRuntime {
     // If the WS was already OPEN before connect() was called (e.g. MCP adapter opens WS in
     // start() before agentId is known), onOpen won't fire again, so identify explicitly here.
     this.identify();
-    this.startHeartbeat(heartbeatMs);
   }
 
   private waitForConnection(timeoutMs: number): Promise<void> {
@@ -398,13 +399,21 @@ export class ChannelClientRuntime {
         const connected = await this.transport.sendHeartbeat(this.currentAgentId);
         // A 4001 stops reconnecting so two sessions sharing an agent id don't fight
         // over the socket. Once the registry has none for us, the winner is gone.
-        if (connected === false && !this.ws) this.connect();
+        // A socket we still hold while the registry has none is half-open
+        // (suspend, NAT drop): it will not deliver anything, so replace it.
+        if (connected === false) {
+          const stale = this.ws;
+          this.ws = null;
+          try { stale?.terminate(); } catch { /* already gone */ }
+          this.connect();
+        }
       } catch {
         if (this.activeRegistration) {
           try {
             await this.transport.registerClient(this.activeRegistration);
             // Re-identify on existing WS so agentWsMap is updated in registry
             this.identify();
+            if (!this.ws) this.connect();
           } catch {
             // Ignore; next heartbeat/reconnect will try again.
           }

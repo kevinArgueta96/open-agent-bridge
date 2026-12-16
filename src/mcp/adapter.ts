@@ -1736,9 +1736,12 @@ export class McpAgentBridge {
       // Exact ID not found — client may have restarted with a new ID.
       // Fall back to matching by client name extracted from the agentId prefix (e.g. "codex" from "client-codex-...").
       const namePart = clientId.replace(/^client-/, "").replace(/-[^-]+$/, "").toLowerCase();
+      // Only on this machine: on a shared registry a stale id would otherwise
+      // land on someone else's session of the same client.
       const fallback = clients.find((e) =>
-        e.clientInfo?.clientName?.toLowerCase().includes(namePart) ||
-        e.agentId.toLowerCase().includes(namePart)
+        (!e.host || e.host === localHostName()) &&
+        (e.clientInfo?.clientName?.toLowerCase().includes(namePart) ||
+          e.agentId.toLowerCase().includes(namePart))
       );
       if (!fallback) {
         throw new Error(`Client session "${params.clientId}" not found. Use list_agents with includeClients=true.`);

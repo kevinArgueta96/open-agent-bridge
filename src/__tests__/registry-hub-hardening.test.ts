@@ -121,3 +121,11 @@ describe("shared registry hardening", () => {
     expect((await post(port, "/agents/x/ag-ui", {}, TOKEN)).status).toBe(403);
   });
 });
+
+describe("registry database", () => {
+  it("is separate for a registry on a non-default port", async () => {
+    const { registryDbPath } = await import("../registry/channel-store.js");
+    expect(registryDbPath(4999)).toMatch(/registry\.sqlite$/);
+    expect(registryDbPath(5099)).toMatch(/registry-5099\.sqlite$/);
+  });
+});

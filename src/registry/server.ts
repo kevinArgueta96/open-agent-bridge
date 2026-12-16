@@ -7,7 +7,7 @@ import express from "express";
 import { WebSocketServer, WebSocket } from "ws";
 import { AgentStore } from "./store.js";
 import { RegistryEventBus } from "./events.js";
-import { ChannelStore } from "./channel-store.js";
+import { ChannelStore, registryDbPath } from "./channel-store.js";
 import { mountA2aGateway } from "./a2a-gateway.js";
 import type { RegistryEvent } from "./events.js";
 import { sameMachine } from "../types/messages.js";
@@ -60,7 +60,7 @@ const sha256 = (value: string) => createHash("sha256").update(value).digest();
 export class RegistryServer {
   private eventBus = new RegistryEventBus();
   private store = new AgentStore(this.eventBus);
-  private channelStore = new ChannelStore();
+  private channelStore: ChannelStore;
   private app = express();
   private httpServer: ReturnType<typeof createServer> | null = null;
   private healthCheckTimer: NodeJS.Timeout | null = null;
@@ -75,6 +75,7 @@ export class RegistryServer {
 
   constructor(private readonly port = REGISTRY_PORT, options: RegistryServerOptions = {}) {
     this.host = options.host ?? "localhost";
+    this.channelStore = new ChannelStore(registryDbPath(this.port, REGISTRY_PORT));
     this.tokenDigest = options.token ? sha256(options.token) : null;
     // A registry reachable from the network injects turns into agents that can
     // read and write the user's disk — never expose it without a token.
@@ -661,7 +662,9 @@ export class RegistryServer {
                   other.entryType === "client" &&
                   other.clientInfo?.clientName === identifiedEntry.clientInfo.clientName &&
                   other.projectPath === identifiedEntry.projectPath &&
-                  sameMachine(other, identifiedEntry)
+                  sameMachine(other, identifiedEntry) &&
+                  // Same rule as store.register: two identities are two sessions.
+                  (other.identity ?? "global") === (identifiedEntry.identity ?? "global")
                 ) {
                   this.store.deregister(other.agentId);
                   const otherWs = this.agentWsMap.get(other.agentId);
