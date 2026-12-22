@@ -313,7 +313,7 @@ export class AgentServer {
     });
 
     await new Promise<void>((resolve) => {
-      this.httpServer!.listen(port, "localhost", () => resolve());
+      this.httpServer!.listen(port, "127.0.0.1", () => resolve());
     });
 
     // ── Register with registry ───────────────────────────────────────────────
@@ -581,7 +581,7 @@ export class AgentServer {
       server.once("listening", () => {
         server.close(() => resolve(true));
       });
-      server.listen(port, "localhost");
+      server.listen(port, "127.0.0.1");
     });
   }
 

@@ -84,7 +84,7 @@ The LLM calls `message_client_session({ clientId, message, ... })`. The handler 
 `resolveClientSession()` queries `RegistryClient.listAgents()` (HTTP `GET /agents`) and filters `entryType === "client"`. Resolution order:
 
 1. **Exact `clientId` match** (most reliable).
-2. Fallback by client-name prefix extracted from a stale `clientId` (handles client restarts).
+2. A prefix of a `clientId` that matches a single session. Anything else is an error: it never guesses a similar name, and never resolves to the sender.
 3. Lookup via `conversationId` participants if no `clientId` / `project` given.
 4. `project` substring match against `projectName` / `projectPath`.
 5. Optional filter by `clientType` (`claude-code` | `opencode` | `codex` | `antigravity`).

@@ -76,7 +76,9 @@ export class RegistryServer {
   private readonly tokenDigest: Buffer | null;
 
   constructor(private readonly port = REGISTRY_PORT, options: RegistryServerOptions = {}) {
-    this.host = options.host ?? "localhost";
+    // Not "localhost": where that also names ::1 (Docker), Node may listen on ::1
+    // alone while its fetch dials 127.0.0.1, and no adapter finds the registry.
+    this.host = !options.host || options.host === "localhost" ? "127.0.0.1" : options.host;
     this.channelStore = new ChannelStore(registryDbPath(this.port, REGISTRY_PORT));
     this.access = new HubAccess(this.channelStore);
     this.tokenDigest = options.token ? sha256(options.token) : null;

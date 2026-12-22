@@ -595,6 +595,13 @@ export class McpAgentBridge {
       });
     }
 
+    // "X is now connected" opens a channel; it is not work. Surfacing it cost every
+    // visible session a model turn each time a new OpenCode joined the registry.
+    if (channelMessage.kind === "presence") {
+      this.surfacedInboxMessageIds.add(channelMessage.messageId);
+      return;
+    }
+
     const notification = this.clientProfile.mapChannelMessage(channelMessage);
     if (!notification) return;
 
@@ -1520,7 +1527,7 @@ export class McpAgentBridge {
           "directly — routing is fixed transparently. This avoids the failure mode where a message " +
           "gets stuck at `delivered_to_bridge` because it was sent to a passive inner client.",
         inputSchema: {
-          clientId: z.string().optional().describe("Exact agentId of the target client session (from list_agents). Most reliable — use this whenever possible."),
+          clientId: z.string().optional().describe("Exact agentId of the target client session (from list_agents), or a prefix that matches only one. Most reliable — use this whenever possible."),
           project: z.string().optional().describe("Project name or path substring to resolve the target session. Use when you don't have the exact agentId."),
           clientType: z.string().optional().describe("Filter by client type when project matches multiple sessions: 'claude-code', 'opencode', 'codex', or 'antigravity'. Ignored when clientId is set."),
           message: z.string().describe("Message text to send to the target session"),
@@ -1674,9 +1681,10 @@ export class McpAgentBridge {
           e.entryType === "client" &&
           e.projectPath === target.projectPath &&
           sameMachine(e, target) &&
-          (e.clientInfo?.clientVersion === "app-server-bridge" ||
-            e.clientInfo?.clientVersion === "acp-bridge" ||
-            e.clientInfo?.clientVersion === "opencode-plugin-bridge"),
+          // Same client only: a Codex bridge on this project is another agent to OpenCode.
+          (isCodex
+            ? e.clientInfo?.clientVersion === "app-server-bridge" || e.clientInfo?.clientVersion === "acp-bridge"
+            : e.clientInfo?.clientVersion === "opencode-plugin-bridge"),
       );
       if (bridge) {
         console.error(
@@ -1694,8 +1702,9 @@ export class McpAgentBridge {
   private async resolveAgent(agentId: string): Promise<RegistryEntry> {
     try {
       const entry = await this.registry.getAgent(agentId);
-      // If it has a URL (real HTTP server), use it directly
-      if (entry.url) return entry;
+      // A client session is its own address: an agent server open on the same
+      // project is a different agent, and must not get the session's reply.
+      if (entry.url || entry.entryType === "client") return entry;
       // No URL — try to find another entry for same project that has a URL
       const all = await this.registry.listAgents();
       const withUrl = all.find((a) => a.url && a.projectPath === entry.projectPath && sameMachine(a, entry));
@@ -1724,6 +1733,7 @@ export class McpAgentBridge {
     const clients = all.filter(
       (entry) =>
         entry.entryType === "client" &&
+        entry.agentId !== this.clientAgentId && // a message to oneself is always a mis-resolution
         entry.agentId !== "client-dashboard-ui",
     );
 
@@ -1781,7 +1791,10 @@ export class McpAgentBridge {
       const typeFiltered = matches.filter((e) =>
         e.clientInfo?.clientName?.toLowerCase().includes(params.clientType!.toLowerCase())
       );
-      if (typeFiltered.length > 0) matches = typeFiltered;
+      if (typeFiltered.length === 0) {
+        throw new Error(`No "${params.clientType}" session found for project "${params.project}". Use list_agents with includeClients=true.`);
+      }
+      matches = typeFiltered;
     }
 
     // The same project open on several machines is a real ambiguity: picking
@@ -1989,7 +2002,7 @@ export class McpAgentBridge {
       });
     });
 
-    await new Promise<void>((resolve) => app.listen(port, "localhost", () => resolve()));
+    await new Promise<void>((resolve) => app.listen(port, "127.0.0.1", () => resolve()));
     console.error(`[MCP] HTTP server at http://localhost:${port}/mcp`);
   }
 }

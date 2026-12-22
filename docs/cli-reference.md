@@ -230,7 +230,7 @@ oab registry start [options]
 | :--- | :--- | :--- |
 | `-p, --port <number>` | `4999` | Port. |
 | `-d, --daemon` | — | Runs detached in the background and returns immediately. |
-| `--host <address>` | `localhost` | Address it listens on. Any other address requires a token; without one it does not start. |
+| `--host <address>` | `127.0.0.1` | Address it listens on. Any other address requires a token; without one it does not start. |
 | `--token-file <path>` | — | File with the token that clients must present (`Authorization: Bearer`). Alternative: `$AGENT_BRIDGE_TOKEN`. |
 | `--public-url <url>` | — | URL other machines use to reach the registry; it is used in the A2A gateway's agent cards. |
 
