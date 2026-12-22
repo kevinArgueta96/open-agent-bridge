@@ -1730,24 +1730,17 @@ export class McpAgentBridge {
     // 1. Direct clientId lookup (most specific — always wins)
     if (params.clientId) {
       const clientId = params.clientId;
-      const entry = clients.find((entry) => entry.agentId === clientId || entry.agentId.startsWith(clientId));
+      const byPrefix = clients.filter((entry) => entry.agentId.startsWith(clientId));
+      const entry = clients.find((entry) => entry.agentId === clientId) ?? (byPrefix.length === 1 ? byPrefix[0] : undefined);
       if (entry) return entry;
-
-      // Exact ID not found — client may have restarted with a new ID.
-      // Fall back to matching by client name extracted from the agentId prefix (e.g. "codex" from "client-codex-...").
-      const namePart = clientId.replace(/^client-/, "").replace(/-[^-]+$/, "").toLowerCase();
-      // Only on this machine: on a shared registry a stale id would otherwise
-      // land on someone else's session of the same client.
-      const fallback = clients.find((e) =>
-        (!e.host || e.host === localHostName()) &&
-        (e.clientInfo?.clientName?.toLowerCase().includes(namePart) ||
-          e.agentId.toLowerCase().includes(namePart))
+      // Never guess a similar name: while the peer restarts, the closest match can
+      // be another session, or the sender itself. An error is retryable; a message
+      // delivered to the wrong agent is not.
+      throw new Error(
+        byPrefix.length > 1
+          ? `"${clientId}" matches ${byPrefix.length} client sessions. Pass the full agentId from list_agents (includeClients=true).`
+          : `Client session "${clientId}" not found; it may be restarting. Call list_agents with includeClients=true and copy its current agentId.`,
       );
-      if (!fallback) {
-        throw new Error(`Client session "${params.clientId}" not found. Use list_agents with includeClients=true.`);
-      }
-      console.error(`[MCP] Client "${params.clientId}" not found; using fallback match: ${fallback.agentId}`);
-      return fallback;
     }
 
     // 2. No clientId/project — try to resolve from an existing conversationId

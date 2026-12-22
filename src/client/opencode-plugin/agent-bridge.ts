@@ -144,14 +144,32 @@ async function setup(ctx: any): Promise<() => void> {
 
 // biome-ignore lint/suspicious/noExplicitAny: OpenCode's plugin input is not a dependency here
 async function server(ctx: any) {
+  const directory: string = ctx.directory ?? process.cwd();
+  const sessions = ctx.client.session;
   let active: string | undefined;
-  await listenHostInbox(ctx.directory ?? process.cwd(), async (text) => {
-    let id = active;
-    if (!id) {
-      const sessions = await ctx.client.session.list().catch(() => []);
-      id = Array.isArray(sessions) ? sessions[sessions.length - 1]?.id : undefined;
+
+  /** The project's most recently used session, for when no event has named one yet. */
+  async function latestHere(): Promise<string | undefined> {
+    const { data } = await sessions.list({ throwOnError: true });
+    return (data as Array<{ id: string; directory: string; parentID?: string; time: { updated: number } }>)
+      .filter((s) => s.directory === directory && !s.parentID) // a child session is a subagent's
+      .sort((a, b) => b.time.updated - a.time.updated)[0]?.id;
+  }
+
+  await listenHostInbox(directory, async (text) => {
+    try {
+      // The adapter has already acked the message, so it must not be dropped:
+      // with no session at all, open one (OpenCode 2 does the same above).
+      const id =
+        active ??
+        (await latestHere()) ??
+        (await sessions.create({ body: { title: "open-agent-bridge" }, throwOnError: true })).data.id;
+      // OpenCode 1 hands plugins the SDK's v1 client: { path, body }, not v2's flat
+      // { sessionID, parts }. Without throwOnError it returns errors instead of throwing.
+      await sessions.promptAsync({ path: { id }, body: { parts: [{ type: "text", text }] }, throwOnError: true });
+    } catch (err) {
+      console.error(`[open-agent-bridge] could not deliver a channel message: ${err instanceof Error ? err : JSON.stringify(err)}`);
     }
-    if (id) await ctx.client.session.prompt_async({ id, parts: [{ type: "text", text }], noReply: false }).catch(() => {});
   });
   return {
     // biome-ignore lint/suspicious/noExplicitAny: OpenCode's Config type is not a dependency here
