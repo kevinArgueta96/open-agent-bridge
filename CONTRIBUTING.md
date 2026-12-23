@@ -104,7 +104,7 @@ Delivery needs live agents, so a change to it is verified by hand on top of the 
 
 ## Commits and pull requests
 
-- Branch from `production` and open the pull request against `production`.
+- Branch from `main` and open the pull request against `main`.
 - Use conventional commits with the area as scope, for example:
   - `fix(codex): reconnect when the app-server WebSocket drops`
   - `feat(cli): …`

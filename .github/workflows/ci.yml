@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [production, main]
+    branches: [main]
   pull_request:
-    branches: [production, main]
+    branches: [main]
 
 jobs:
   build-and-test:
