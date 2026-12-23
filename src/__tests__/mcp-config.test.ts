@@ -144,12 +144,18 @@ describe("writeMcpConfig", () => {
     expect(cfg.mcpServers[MCP_SERVER_NAME]).toBeDefined();
   });
 
-  it("overwrites a malformed file instead of throwing", () => {
-    writeFileSync(target, "{ not json", "utf-8");
+  it.each([
+    ["a comment", '{\n  // mine\n  "mcpServers": { "other": { "command": "foo" } }\n}'],
+    ["an empty file", ""],
+    ["an array", "[1]"],
+    ["null", "null"],
+    ["a string", '"x"'],
+    ["mcpServers as an array", '{ "mcpServers": [{ "command": "foo" }] }'],
+  ])("throws with the path and leaves the file alone: %s", (_what, content) => {
+    writeFileSync(target, content, "utf-8");
     const entry = buildMcpServerEntry({ projectPath: dir, mode: "local" });
-    expect(() => writeMcpConfig(target, entry)).not.toThrow();
-    const cfg = JSON.parse(readFileSync(target, "utf-8"));
-    expect(cfg.mcpServers[MCP_SERVER_NAME]).toBeDefined();
+    expect(() => writeMcpConfig(target, entry)).toThrow(target);
+    expect(readFileSync(target, "utf-8")).toBe(content);
   });
 
   it("preserves top-level keys other than mcpServers", () => {

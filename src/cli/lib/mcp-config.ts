@@ -119,27 +119,30 @@ interface McpConfigFile {
   [key: string]: unknown;
 }
 
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** Read an existing .mcp.json. Throws on anything we could not merge into, so
+ *  no caller ever replaces a file holding the user's other MCP servers. */
+export function readMcpConfig(path: string): McpConfigFile {
+  const reject = (why: string) => new Error(`${path} ${why}\n  The file was not changed. Fix it by hand, then run this again.`);
+  let root: unknown;
+  try {
+    root = JSON.parse(readFileSync(path, "utf-8"));
+  } catch (err) {
+    throw reject(err instanceof SyntaxError ? "is not valid JSON" : `could not be read: ${(err as Error).message}`);
+  }
+  if (!isObject(root)) throw reject("is not a JSON object");
+  if (!isObject(root.mcpServers ?? {})) throw reject('has an "mcpServers" that is not an object');
+  return root;
+}
+
 /** Merge the open-agent-bridge entry into an existing .mcp.json without
- *  clobbering other MCP servers. Returns whether an existing file was merged. */
+ *  clobbering other MCP servers. Returns whether an existing file was merged.
+ *  Throws, without writing, if the existing file cannot be merged into. */
 export function writeMcpConfig(targetPath: string, entry: McpServerEntry): { merged: boolean } {
-  let root: McpConfigFile = {};
-  let merged = false;
-
-  if (existsSync(targetPath)) {
-    try {
-      root = JSON.parse(readFileSync(targetPath, "utf-8")) as McpConfigFile;
-      merged = true;
-    } catch {
-      // Malformed JSON — overwrite rather than crash.
-      root = {};
-      merged = false;
-    }
-  }
-
-  if (!root.mcpServers || typeof root.mcpServers !== "object") {
-    root.mcpServers = {};
-  }
-  root.mcpServers[MCP_SERVER_NAME] = entry;
+  const merged = existsSync(targetPath);
+  const root = merged ? readMcpConfig(targetPath) : {};
+  root.mcpServers = { ...root.mcpServers, [MCP_SERVER_NAME]: entry };
 
   writeFileSync(targetPath, JSON.stringify(root, null, 2) + "\n", "utf-8");
   return { merged };
