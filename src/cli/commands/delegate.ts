@@ -5,6 +5,7 @@ import { RegistryClient } from "../../client/registry-client.js";
 import { A2AClient } from "../../client/a2a-client.js";
 import { defaultRegistryUrl } from "../../client/remote-config.js";
 import { fail } from "../lib/errors.js";
+import { taskText, withProgress } from "../lib/messages.js";
 
 export function registerDelegateCommand(program: Command): void {
   program
@@ -23,29 +24,22 @@ export function registerDelegateCommand(program: Command): void {
         }
 
         const target = agents[0];
-        if (!options.json) {
-          console.log(chalk.dim(`Delegating to ${chalk.cyan(target.name)} (${skillId})...`));
-        }
+        // The command picked the agent, so say which one, even in a pipe.
+        if (!options.json) console.error(chalk.dim(`Delegating to ${target.name} (${skillId})...`));
 
         const client = new A2AClient(target.url);
-        const task = await client.sendTask({
+        const task = await withProgress(`Waiting for ${target.name}`, client.sendTask({
           message: { role: "user", parts: [{ type: "text", text: message }] },
           metadata: { skillId },
-        }).catch((err) => fail(new Error(`${target.name}: ${err instanceof Error ? err.message : String(err)}`), options.registryUrl));
+        })).catch((err) => fail(new Error(`${target.name}: ${err instanceof Error ? err.message : String(err)}`), options.registryUrl));
 
-        if (options.json) {
-          console.log(JSON.stringify(task, null, 2));
-          return;
-        }
-
-        const artifact = task.artifacts[0];
-        if (artifact) {
-          for (const part of artifact.parts) {
-            if (part.type === "text") console.log(part.text);
-            else if (part.type === "data") console.log(JSON.stringify(part.data, null, 2));
-          }
-        } else {
-          console.log(chalk.yellow(`Task ${task.id} — state: ${task.status.state}`));
+        if (options.json) console.log(JSON.stringify(task, null, 2));
+        if (task.status.state === "failed") {
+          console.error(`${chalk.red("✗")} ${target.name}: ${taskText(task) || "the task failed and gave no reason"}`);
+          process.exitCode = 1;
+        } else if (!options.json) {
+          if (task.artifacts.length > 0) console.log(taskText(task));
+          else console.error(`${chalk.yellow("⚠")} Task ${task.id} — state: ${task.status.state}`);
         }
       } catch (err) {
         fail(err, options.registryUrl);

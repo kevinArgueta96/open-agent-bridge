@@ -1,107 +1,84 @@
-// open-agent-bridge ask <agent-id> <message>
+// oab ask <agent> <message>
 import type { Command } from "commander";
 import chalk from "chalk";
-import { RegistryClient, RegistryError } from "../../client/registry-client.js";
+import { RegistryClient } from "../../client/registry-client.js";
 import { A2AClient } from "../../client/a2a-client.js";
 import { defaultRegistryUrl } from "../../client/remote-config.js";
-import { fail } from "../lib/errors.js";
+import { fail, reportError } from "../lib/errors.js";
+import { isConnected, isSession, resolveTarget, taskText, waitForReply, withProgress } from "../lib/messages.js";
+
+// Node fires a longer timer at once, which would give up right after sending.
+const MAX_TIMEOUT_S = 2_147_483;
 
 export function registerAskCommand(program: Command): void {
   program
-    .command("ask <agent-id> <message>")
-    .description("Send a message/task to a specific agent")
-    .option("--skill <id>", "Specific skill to invoke")
-    .option("--json", "Output as JSON")
-    .option("--stream", "Stream the response")
-    .option("--relay", "Send via registry WS relay instead of direct HTTP")
+    .command("ask <agent> <message>")
+    .description("Send a message to one session or agent and print its answer")
+    .option("--timeout <seconds>", "How long to wait for the answer", "300")
+    .option("--no-wait", "Print the task id and do not wait (sessions only)")
+    .option("--skill <id>", "Skill to invoke (agents started with oab start only)")
+    .option("--json", "Print the whole task as JSON")
     .option("--registry-url <url>", "Registry URL", defaultRegistryUrl())
-    .action(async (agentId: string, message: string, options) => {
-      const registry = new RegistryClient(options.registryUrl);
-      const startTime = Date.now();
+    .action(async (target: string, message: string, options) => {
+      const refuse = (reason: string) => fail(new Error(reason), options.registryUrl);
+      const seconds = Number(options.timeout);
+      // Everything is checked before sending: a sent message starts a turn,
+      // which costs tokens and cannot be cancelled.
+      if (!(seconds > 0 && seconds <= MAX_TIMEOUT_S)) refuse(`--timeout must be a number of seconds greater than 0 and up to ${MAX_TIMEOUT_S}`);
+      if (!message.trim()) refuse("The message is empty");
 
       try {
-        const entry = await registry.getAgent(agentId).catch(async (err) => {
-          if (!(err instanceof RegistryError && err.kind === "not-found")) throw err;
-          // Try by name/project
-          const all = await registry.listAgents();
-          return all.find(
-            (a) =>
-              a.name.toLowerCase().includes(agentId.toLowerCase()) ||
-              a.agentId.startsWith(agentId)
-          );
-        });
+        const registry = new RegistryClient(options.registryUrl);
+        const entry = await resolveTarget(registry, target);
+        const session = isSession(entry);
+        if (session && options.skill !== undefined) refuse(`--skill only works with agents started with oab start, and ${entry.name} is a session`);
+        if (!session && !options.wait) refuse(`--no-wait only works with sessions, and ${entry.name} is an agent that answers in the same request`);
 
-        if (!entry) {
-          fail(new Error(`Agent "${agentId}" not found`), options.registryUrl);
-        }
-
-        console.error(
-          chalk.cyan(`[→ SENDING] `) +
-          `${entry.name} (${entry.agentId})` +
-          (options.skill ? chalk.dim(` skill: ${options.skill}`) : "") +
-          chalk.dim(` — "${message.slice(0, 60)}${message.length > 60 ? "..." : ""}"`)
-        );
-
-        // Try registry relay if --relay flag is set
-        if (options.relay) {
-          try {
-            const client = new A2AClient(entry.url);
-            const relayResult = await client.sendTaskViaRegistry(
-              options.registryUrl,
-              entry.agentId,
-              {
-                fromAgentId: "cli-" + Date.now(),
-                message,
-                skillId: options.skill,
-              }
-            );
-            const elapsed = Date.now() - startTime;
-            if (relayResult.delivered) {
-              console.error(
-                chalk.green("✓") + " Relayed " +
-                chalk.dim(`via ${relayResult.via} (${elapsed}ms)`)
-              );
-              console.error(
-                chalk.yellow(`Note: WS relay delivers async. Use direct HTTP for sync response.`)
-              );
-              return;
-            }
-            console.error(`${chalk.yellow("⚠")} WS relay not available, falling back to HTTP`);
-          } catch {
-            console.error(`${chalk.yellow("⚠")} Relay failed, falling back to direct HTTP`);
-          }
-        }
-
-        const client = new A2AClient(entry.url);
-        const task = await client.sendTask({
-          message: {
-            role: "user",
-            parts: [{ type: "text", text: message }],
-          },
-          metadata: options.skill ? { skillId: options.skill } : undefined,
-        }).catch((err) => fail(new Error(`${entry.name}: ${err instanceof Error ? err.message : String(err)}`), options.registryUrl));
-
-        const elapsed = Date.now() - startTime;
-        console.error(
-          chalk.green(`[← RESPONSE] `) +
-          entry.name +
-          chalk.dim(` (${elapsed}ms)`) +
-          chalk.dim(` task: ${task.id} state: ${task.status.state}`)
-        );
-
-        if (options.json) {
-          console.log(JSON.stringify(task, null, 2));
+        const sent = session ? await registry.sendToSession(entry.agentId, message) : undefined;
+        if (sent && !options.wait) {
+          console.log(options.json ? JSON.stringify(sent, null, 2) : sent.id);
           return;
         }
 
-        const artifact = task.artifacts[0];
-        if (artifact) {
-          for (const part of artifact.parts) {
-            if (part.type === "text") console.log(part.text);
-            else if (part.type === "data") console.log(JSON.stringify(part.data, null, 2));
-          }
-        } else {
-          console.log(chalk.yellow(`Task ${task.id} — state: ${task.status.state}`));
+        const alreadySent = sent ? `The message was already delivered to the registry. Task: ${sent.id}` : "The message was already sent";
+        const onInterrupt = () => {
+          if (process.stderr.isTTY) process.stderr.write("\r\x1b[K"); // the progress line
+          console.error(alreadySent);
+          process.exit(130);
+        };
+        process.once("SIGINT", onInterrupt);
+        if (sent && !isConnected(entry)) {
+          console.error(`${chalk.yellow("⚠")} ${entry.name} is not connected right now. It will see the message when it reconnects`);
+        }
+
+        const work = sent
+          ? waitForReply(registry, entry.agentId, sent, seconds * 1000)
+          : new A2AClient(entry.url, seconds * 1000).sendTask({
+              message: { role: "user", parts: [{ type: "text", text: message }] },
+              metadata: options.skill ? { skillId: options.skill } : undefined,
+            });
+        const task = await withProgress(`Waiting for ${entry.name}`, work)
+          .catch((err: Error) => {
+            if (!sent && err.name === "AbortError") return undefined; // the agent ran out of time
+            reportError(sent ? err : new Error(`${entry.name}: ${err.message}`), options.registryUrl);
+            // Names repeat, so say exactly which agent failed.
+            console.error(chalk.dim(`  ${sent ? alreadySent : `${entry.agentId}  ${entry.url}`}`));
+            process.exit(1);
+          })
+          .finally(() => process.off("SIGINT", onInterrupt));
+
+        if (options.json && task) console.log(JSON.stringify(task, null, 2));
+        const state = task?.status.state;
+        if (task && state === "failed") {
+          console.error(`${chalk.red("✗")} ${entry.name}: ${taskText(task) || "the task failed and gave no reason"}`);
+          process.exitCode = 1;
+        } else if (!task || (sent && state !== "completed")) {
+          console.error(`${chalk.red("✗")} ${entry.name} did not answer in ${seconds}s`);
+          console.error(chalk.dim(`  ${alreadySent}`));
+          process.exitCode = 1;
+        } else if (!options.json) {
+          if (task.artifacts.length > 0) console.log(taskText(task));
+          else console.error(`${chalk.yellow("⚠")} Task ${task.id} — state: ${state}`);
         }
       } catch (err) {
         fail(err, options.registryUrl);
