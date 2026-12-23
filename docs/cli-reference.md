@@ -432,7 +432,7 @@ oab ask web-app "Which endpoint creates a payment?"
 - If the session is not connected, you get a warning first. It sees the message when it reconnects.
 - If no answer arrives in time, you get `✗ <name> did not answer in <n>s` and the task id. The message was already delivered to the registry.
 - Ctrl-C stops the wait, not the message: it was already sent.
-- An `oab start` agent is called directly over HTTP. `--timeout` applies to it too.
+- An `oab start` agent is called directly over HTTP. `--timeout` applies to it too, up to 300 seconds.
 
 | Exit code | When |
 | :--- | :--- |

@@ -203,7 +203,7 @@ Sends a message to a session or an agent, and waits for the answer. A message to
 
 Options:
 
-- `--timeout <seconds>`: how long to wait (300 by default), for sessions and agents
+- `--timeout <seconds>`: how long to wait (300 by default), for sessions and agents (up to 300 for agents)
 - `--no-wait`: sessions only; prints the task id and does not wait
 - `--skill <id>`: `oab start` agents only; forces a specific skill
 - `--json`: prints the whole task, also if it failed or timed out

@@ -38,7 +38,7 @@ export function registerDelegateCommand(program: Command): void {
           console.error(`${chalk.red("✗")} ${target.name}: ${taskText(task) || "the task failed and gave no reason"}`);
           process.exitCode = 1;
         } else if (!options.json) {
-          if (task.artifacts.length > 0) console.log(taskText(task));
+          if (task.artifacts?.length > 0) console.log(taskText(task));
           else console.error(`${chalk.yellow("⚠")} Task ${task.id} — state: ${task.status.state}`);
         }
       } catch (err) {

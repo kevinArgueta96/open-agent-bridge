@@ -20,14 +20,14 @@ La parte común está en `src/cli/lib/messages.ts` y en `RegistryClient` (`sendT
 | La sesión contesta | la respuesta | avance | 0 |
 | No contesta en `--timeout <seconds>` (300 por defecto) | vacío | `✗ <name> did not answer in <n>s`, que el mensaje ya fue entregado al registry y el id de la tarea | 1 |
 | Sesión sin conexión ahora | igual que arriba | además, antes de esperar: `⚠ <name> is not connected right now. It will see the message when it reconnects` | según responda |
-| `--no-wait` | id de la tarea | — | 0 |
+| `--no-wait` | id de la tarea | el mismo aviso si la sesión no está conectada | 0 |
 | Ctrl-C mientras espera | vacío | que el mensaje ya se envió | 130 |
 | La tarea termina en `failed` | vacío | `✗ <name>: <motivo>` | 1 |
 | `--json` | la tarea completa, también si falló o venció | igual | igual |
 | `--timeout` no es un número mayor que 0 | vacío | error claro, sin enviar | 1 |
 | `--skill` con una sesión, o `--no-wait` con un agente | vacío | error que lo explica, sin enviar | 1 |
 
-- `--timeout` también vale para agentes (`new A2AClient(url, ms)`).
+- `--timeout` también vale para agentes (`new A2AClient(url, ms)`), hasta 300 s: el `fetch` de Node corta ahí. Un valor mayor da error sin enviar.
 - Se borran `--relay` y `--stream`.
 - `delegate`: `Delegating to…` pasa a stderr con el mismo avance, y una tarea `failed` va a stderr con código 1. No cambia nada más.
 

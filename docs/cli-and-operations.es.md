@@ -203,7 +203,7 @@ Envía un mensaje a una sesión o a un agente, y espera la respuesta. Un mensaje
 
 Opciones:
 
-- `--timeout <seconds>`: cuánto esperar (300 por defecto), para sesiones y agentes
+- `--timeout <seconds>`: cuánto esperar (300 por defecto), para sesiones y agentes (estos, hasta 300)
 - `--no-wait`: solo sesiones; imprime el id de la tarea y no espera
 - `--skill <id>`: solo agentes de `oab start`; fuerza una skill concreta
 - `--json`: imprime la tarea completa, también si falló o venció

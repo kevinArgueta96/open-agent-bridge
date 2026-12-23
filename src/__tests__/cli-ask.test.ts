@@ -144,10 +144,10 @@ describe.concurrent("ask a session", () => {
     expect(res).toEqual({ code: 1, stdout: "", stderr: `✗ shop did not answer in 0.3s\n  ${delivered(message?.messageId)}` });
   });
 
-  it("--no-wait prints the task id and nothing else", async () => {
+  it("--no-wait prints only the task id on stdout", async () => {
     const res = await run(["ask", "blog", "q-nowait", "--no-wait"]);
     const [message] = await stored("q-nowait");
-    expect(res).toEqual({ code: 0, stdout: `${message?.messageId}\n`, stderr: "" });
+    expect(res).toEqual({ code: 0, stdout: `${message?.messageId}\n`, stderr: OFFLINE });
   });
 
   it("Ctrl-C exits 130 and says the message was sent", async () => {
@@ -195,6 +195,7 @@ describe.concurrent("ask sends nothing when", () => {
     ["the timeout is negative", ["shop", "x-neg", "--timeout", "-1"], /--timeout must be/],
     ["the timeout is not a number", ["shop", "x-nan", "--timeout", "5s"], /--timeout must be/],
     ["the timeout overflows a timer", ["worker", "x-big", "--timeout", "2147484"], /--timeout must be/],
+    ["the timeout is more than an agent can take", ["worker", "x-long", "--timeout", "301"], /--timeout can be up to 300 for worker/],
     ["--skill goes to a session", ["shop", "x-skill", "--skill", "build"], /--skill only works with agents/],
     ["--no-wait goes to an agent", ["worker", "x-nowait", "--no-wait"], /--no-wait only works with sessions/],
     ["the name is ambiguous", ["twin", "x-twin"], /matches 2 agents[\s\S]*client-twin-1[\s\S]*client-twin-2/],

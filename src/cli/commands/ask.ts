@@ -9,6 +9,8 @@ import { isConnected, isSession, resolveTarget, taskText, waitForReply, withProg
 
 // Node fires a longer timer at once, which would give up right after sending.
 const MAX_TIMEOUT_S = 2_147_483;
+// An agent answers in the same request, and Node's fetch gives up on one after 300 s.
+const MAX_AGENT_TIMEOUT_S = 300;
 
 export function registerAskCommand(program: Command): void {
   program
@@ -33,12 +35,9 @@ export function registerAskCommand(program: Command): void {
         const session = isSession(entry);
         if (session && options.skill !== undefined) refuse(`--skill only works with agents started with oab start, and ${entry.name} is a session`);
         if (!session && !options.wait) refuse(`--no-wait only works with sessions, and ${entry.name} is an agent that answers in the same request`);
+        if (!session && seconds > MAX_AGENT_TIMEOUT_S) refuse(`--timeout can be up to ${MAX_AGENT_TIMEOUT_S} for ${entry.name}, an agent that answers in the same request`);
 
         const sent = session ? await registry.sendToSession(entry.agentId, message) : undefined;
-        if (sent && !options.wait) {
-          console.log(options.json ? JSON.stringify(sent, null, 2) : sent.id);
-          return;
-        }
 
         const alreadySent = sent ? `The message was already delivered to the registry. Task: ${sent.id}` : "The message was already sent";
         const onInterrupt = () => {
@@ -50,6 +49,10 @@ export function registerAskCommand(program: Command): void {
         if (sent && !isConnected(entry)) {
           console.error(`${chalk.yellow("⚠")} ${entry.name} is not connected right now. It will see the message when it reconnects`);
         }
+        if (sent && !options.wait) {
+          console.log(options.json ? JSON.stringify(sent, null, 2) : sent.id);
+          return;
+        }
 
         const work = sent
           ? waitForReply(registry, entry.agentId, sent, seconds * 1000)
@@ -58,8 +61,9 @@ export function registerAskCommand(program: Command): void {
               metadata: options.skill ? { skillId: options.skill } : undefined,
             });
         const task = await withProgress(`Waiting for ${entry.name}`, work)
-          .catch((err: Error) => {
-            if (!sent && err.name === "AbortError") return undefined; // the agent ran out of time
+          .catch((err: Error & { cause?: { code?: string } }) => {
+            // The agent ran out of time: by our limit, or by fetch's own at 300 s.
+            if (!sent && (err.name === "AbortError" || err.cause?.code === "UND_ERR_HEADERS_TIMEOUT")) return undefined;
             reportError(sent ? err : new Error(`${entry.name}: ${err.message}`), options.registryUrl);
             // Names repeat, so say exactly which agent failed.
             console.error(chalk.dim(`  ${sent ? alreadySent : `${entry.agentId}  ${entry.url}`}`));
@@ -77,7 +81,7 @@ export function registerAskCommand(program: Command): void {
           console.error(chalk.dim(`  ${alreadySent}`));
           process.exitCode = 1;
         } else if (!options.json) {
-          if (task.artifacts.length > 0) console.log(taskText(task));
+          if (task.artifacts?.length > 0) console.log(taskText(task));
           else console.error(`${chalk.yellow("⚠")} Task ${task.id} — state: ${state}`);
         }
       } catch (err) {

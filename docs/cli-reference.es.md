@@ -432,7 +432,7 @@ oab ask web-app "¿Qué endpoint crea un pago?"
 - Si la sesión no está conectada, primero aparece un aviso. Verá el mensaje cuando se reconecte.
 - Si la respuesta no llega a tiempo, se muestra `✗ <name> did not answer in <n>s` y el id de la tarea. El mensaje ya fue entregado al registry.
 - Ctrl-C corta la espera, no el mensaje: ya se envió.
-- A un agente de `oab start` se le llama directo por HTTP. `--timeout` también aplica.
+- A un agente de `oab start` se le llama directo por HTTP. `--timeout` también aplica, hasta 300 segundos.
 
 | Código de salida | Cuándo |
 | :--- | :--- |
