@@ -384,36 +384,61 @@ oab list [options]
 
 ### `health`
 
-Checks the health of the agents (all of them or a specific one by `agent-id`).
+Checks all sessions and agents, or one of them.
 
 ```
-oab health [agent-id] [options]
+oab health [agent] [options]
 ```
 
 | Option | Default | Description |
 | :--- | :--- | :--- |
 | `--json` | — | JSON output. |
 | `--registry-url <url>` | `http://localhost:4999` | Registry URL. |
+
+`health` covers two kinds of entry. A **session** (Claude Code, Codex, OpenCode…) has no URL and is reached through the registry. An **agent** is one started with `oab start`, with its own URL.
+
+- `[agent]` takes an ID, a name or part of either. If several match, they are listed.
+- A session shows `✓ <name> (<id>)` and `Status: connected`, or `✗` and `Status: not connected`. It has no `URL:` line.
+- An agent also shows its status and URL.
+- With no agents, it prints `No agents registered` and exits with code 0.
+- `--json` keeps the same fields. For a session, `reachable` says whether it is connected, and `liveStatus` is `connected` or `disconnected`.
 
 ### `ask`
 
-Sends a message/task to a specific agent.
+Sends a message to a session or an agent, and waits for the answer.
 
 ```
-oab ask <agent-id> <message> [options]
+oab ask <agent> <message> [options]
 ```
 
 | Option | Default | Description |
 | :--- | :--- | :--- |
-| `--skill <id>` | — | Specific skill to invoke. |
-| `--json` | — | JSON output. |
-| `--stream` | — | Streams the response. |
-| `--relay` | — | Sends via the registry's WS relay instead of direct HTTP. |
+| `--timeout <seconds>` | `300` | How long to wait for the answer. A number greater than 0. |
+| `--no-wait` | — | Sessions only. Prints the task id and returns without waiting. |
+| `--skill <id>` | — | `oab start` agents only. Specific skill to invoke. |
+| `--json` | — | Prints the whole task, also if it failed or timed out. |
 | `--registry-url <url>` | `http://localhost:4999` | Registry URL. |
 
+`<agent>` is an ID, a name or part of either. If several match, they are listed and nothing is sent.
+
 ```bash
-oab ask a1b2c3d4 "summarize the README" --stream
+oab ask web-app "Which endpoint creates a payment?"
+# → POST /payments
 ```
+
+**A message to a session starts a turn in it, and costs tokens.**
+
+- Only the answer goes to stdout. Progress (shown in a terminal only), warnings and errors go to stderr.
+- If the session is not connected, you get a warning first. It sees the message when it reconnects.
+- If no answer arrives in time, you get `✗ <name> did not answer in <n>s` and the task id. The message was already delivered to the registry.
+- Ctrl-C stops the wait, not the message: it was already sent.
+- An `oab start` agent is called directly over HTTP. `--timeout` applies to it too.
+
+| Exit code | When |
+| :--- | :--- |
+| `0` | The answer arrived, or `--no-wait` was used. |
+| `1` | Error. For example: no answer in time, a failed task, a bad `--timeout`, `--skill` with a session, or `--no-wait` with an agent. The last three send nothing. |
+| `130` | Ctrl-C while waiting. |
 
 ### `find`
 
@@ -441,9 +466,11 @@ oab delegate <skill-id> <message> [options]
 | `--json` | — | JSON output. |
 | `--registry-url <url>` | `http://localhost:4999` | Registry URL. |
 
+Only the answer goes to stdout. `Delegating to…` and the progress go to stderr. A failed task prints its error on stderr and exits with code 1. `delegate` sends to `oab start` agents, as before.
+
 ### `broadcast`
 
-Sends a message to all healthy registered agents.
+Sends a message to all healthy sessions and agents.
 
 ```
 oab broadcast <message> [options]
@@ -451,8 +478,16 @@ oab broadcast <message> [options]
 
 | Option | Default | Description |
 | :--- | :--- | :--- |
-| `--json` | — | JSON output. |
+| `--json` | — | JSON output, with `agent`, `agentId`, `status`, `result` and `error`. |
 | `--registry-url <url>` | `http://localhost:4999` | Registry URL. |
+
+**It starts a turn in every session, and each one costs tokens.**
+
+- Sessions get a notice that expects no answer. `broadcast` does not wait for them.
+- `oab start` agents get a task, and `broadcast` waits for it.
+- Each target gets one line: `✓ <name> (<id>)  sent` for a session, `✓ <name> (<id>)  answered` for an agent, or `✗ <name> (<id>)  <reason>`.
+- One failure does not stop the others. The exit code is 1 if any failed.
+- An empty message is an error, and nothing is sent.
 
 ### `prune`
 

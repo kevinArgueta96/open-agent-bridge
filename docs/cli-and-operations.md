@@ -173,9 +173,9 @@ pnpm run dev -- list --project billing
 pnpm run dev -- list --json
 ```
 
-### `health [agent-id]`
+### `health [agent]`
 
-Checks the health of a specific agent or of all of them.
+Checks the health of a specific session or agent, or of all of them. A session (Claude Code, Codex, OpenCode…) has no URL; an agent is one started with `oab start`.
 
 Options:
 
@@ -192,18 +192,21 @@ pnpm run dev -- health 7c3cc0aa
 Behavior:
 
 - it first queries the registry
-- then it calls `GET /health` on each agent
-- it marks the agent as `unreachable` if it does not respond
+- for a session, it shows `connected` or `not connected`, with no `URL:` line
+- for an agent, it calls `GET /health` and marks it `unreachable` if it does not respond
+- with no agents, it prints `No agents registered` and exits with code 0
+- with `--json`, a session has `reachable` (whether it is connected) and `liveStatus` `connected` or `disconnected`
 
-### `ask <agent-id> <message>`
+### `ask <agent> <message>`
 
-Sends a task to an agent.
+Sends a message to a session or an agent, and waits for the answer. A message to a session starts a turn in it, and costs tokens.
 
 Options:
 
-- `--skill <id>`: forces a specific skill
-- `--json`
-- `--stream`: declared in the CLI, but the streaming flow is not implemented end-to-end
+- `--timeout <seconds>`: how long to wait (300 by default), for sessions and agents
+- `--no-wait`: sessions only; prints the task id and does not wait
+- `--skill <id>`: `oab start` agents only; forces a specific skill
+- `--json`: prints the whole task, also if it failed or timed out
 - `--registry-url <url>`
 
 Examples:
@@ -214,10 +217,25 @@ pnpm run dev -- ask billing-api "list files" --skill file-search
 pnpm run dev -- ask 7c3cc0aa "auth route" --skill endpoint-find
 ```
 
-Agent resolution:
+Asking a session and getting its answer:
 
-- it tries `registry.getAgent(agentId)`
-- if that fails, it searches by partial name or `agentId` prefix
+```bash
+pnpm run dev -- ask web-app "Which endpoint creates a payment?"
+# → POST /payments
+```
+
+Agent resolution (also used by `health`):
+
+- it takes an ID, a name or part of either
+- if several match, it lists them and sends nothing
+
+Behavior:
+
+- only the answer goes to stdout; progress (in a terminal only), warnings and errors go to stderr
+- if the session is not connected, you get a warning; it sees the message when it reconnects
+- on timeout, it prints the task id; the message was already delivered to the registry
+- exit codes: 0 on an answer or with `--no-wait`; 1 on errors, including a timeout or a failed task; 130 on Ctrl-C while waiting (the message was already sent)
+- a bad `--timeout`, `--skill` with a session or `--no-wait` with an agent is an error, and nothing is sent
 
 ### `find <query>`
 
@@ -255,10 +273,13 @@ Current behavior:
 - it filters by `healthy: true`
 - it takes `agents[0]`
 - it applies no additional ranking
+- `Delegating to…` and the progress go to stderr
+- a failed task goes to stderr, with exit code 1
+- it sends to `oab start` agents, as before
 
 ### `broadcast <message>`
 
-Sends the same task to all healthy agents.
+Sends the same message to all healthy sessions and agents. It starts a turn in every session, and each one costs tokens.
 
 Options:
 
@@ -271,7 +292,12 @@ Example:
 pnpm run dev -- broadcast "project info"
 ```
 
-The output uses `Promise.allSettled`, so each agent can fail without aborting the whole broadcast.
+Current behavior:
+
+- sessions get a notice and are not awaited; `oab start` agents get a task and are awaited
+- one line per target, with name and full ID: `sent`, `answered` or the reason it failed
+- one failure does not stop the others; the exit code is 1 if any failed
+- an empty message is an error, and nothing is sent
 
 ## MCP
 
@@ -414,5 +440,5 @@ pnpm run dev:dashboard
 
 - If `list`, `find`, `health`, `delegate` or `broadcast` fail, first check that the registry is up.
 - If an agent appears in the registry but `health` marks it as `unreachable`, check that it is still listening on its port.
-- `ask --stream` must not be documented as functional; today only the flag exists in the CLI.
+- If `health` marks a session as `not connected`, it will see new messages when it reconnects.
 - There is no smart agent selection in `delegate`; it only uses the first healthy match.

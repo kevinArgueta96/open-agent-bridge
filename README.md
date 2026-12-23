@@ -1279,11 +1279,11 @@ Once installed globally, run `oab <command>` (or `open-agent-bridge <command>`).
 | `registry start` | Start the registry on `:4999`. |
 | `registry status` | Query registry health and agent count. |
 | `list` | List all active agents. |
-| `health [agent-id]` | Check reachability of one or all agents. |
-| `ask <agent> <message>` | Send a one-shot task to a specific agent. |
+| `health [agent]` | Check one or all sessions and agents. |
+| `ask <agent> <message>` | Ask a session or an agent and wait for the answer. |
 | `find <query>` | Search agents by skill or project type. |
 | `delegate <skill-id> <message>` | Send a task to the healthiest agent exposing a given skill. |
-| `broadcast <message>` | Send a message to all healthy agents. |
+| `broadcast <message>` | Send a message to all healthy sessions and agents. |
 | `mcp start` | Start the MCP adapter in `stdio` mode (used by Claude Code, Codex, OpenCode, pi, Antigravity, and other MCP clients). Accepts `--identity <ns>` (or `AGENT_BRIDGE_IDENTITY`). |
 | `mcp config [--write] [--global]` | Print or write `.mcp.json` configuration. |
 | `mcp status` | Show live agents and registered MCP tools. |
@@ -1301,6 +1301,13 @@ Once installed globally, run `oab <command>` (or `open-agent-bridge <command>`).
 | `antigravity ls-push` | **Deprecated** — does not deliver on agy ≥ 1.3 (no CSRF token). |
 | `prompt init [--force]` / `prompt show` | Write the incoming-message prompt template to `~/.config/open-agent-bridge/prompt.md` to edit it / show the one in effect with a sample. See [Customizing the prompt](#customizing-the-prompt). |
 | `dashboard` | Print or open the dashboard URL in the browser. |
+
+`ask`, `broadcast` and `health` work with live sessions and with `oab start` agents. A message to a session starts a turn and costs tokens; `broadcast` does so in every session. To ask a session and get its answer:
+
+```bash
+oab ask web-app "Which endpoint creates a payment?"
+# → POST /payments
+```
 
 ---
 
@@ -1420,7 +1427,6 @@ src/
 | A2A 0.3.0 conformance layer (`message/send`, `agent-card.json`, `protocolVersion`, dual `kind`/`type` Parts, `Task.kind`/`contextId`) | stable — legacy draft methods kept as aliases |
 | `message/stream` / `tasks/sendSubscribe` — A2A SSE streaming | **stub — not implemented** (card advertises `streaming: false`) |
 | StateGraph skill composition | implemented, unused in production |
-| `ask --stream` CLI flag | declared, not implemented |
 
 ---
 
@@ -1448,7 +1454,6 @@ Test coverage includes: injection prompt contract (`injection-prompt.test.ts`), 
 - **OpenCode and pi push require their plugin / extension.** Without `oab opencode install-plugin` / `oab pi install-extension` (and a restart) there is no inbox socket: messages stay pending until the agent calls `channel_inbox`. pi also needs a model configured (`/login`) to answer.
 - **Dashboard `handleChannelMessage` depends on `toAgentId` in broadcast.** When a channel message is broadcast without a `toAgentId`, the dashboard may not correctly attribute it to the right conversation in the UI — this is a known issue with the current broadcast routing in the registry WebSocket relay.
 - **`tasks/sendSubscribe` not implemented.** End-to-end A2A streaming (Server-Sent Events per task) is not yet supported. The method is a stub — it is not announced in the Agent Card.
-- **`ask --stream` flag is a no-op.** The `--stream` option is declared in the CLI but the handler never reads it. Streaming task output is not implemented.
 - **Antigravity push depends on `attach` and an undocumented RPC.** Live delivery starts after agy's agent runs `open-agent-bridge antigravity attach` (the SessionStart hook asks for it on the first turn; agy may ask permission once). Until then, and before agy has a conversation at all, messages wait for the Stop hook at the end of the next turn. `SendUserCascadeMessage` is an internal language-server RPC that may change between `agy` versions (isolated in `antigravity-ls-client.ts`). Identity scoping for agy is not verified.
 - **Identity is a hard wall.** Cross-namespace delegation is intentionally impossible — the sender must run in the same `--identity` as the recipient. A multi-ticket coordinator has to send per namespace. The registry storage remains a global pool; isolation is enforced by inbox/`list_agents` filtering, not at the registry API.
 
