@@ -126,7 +126,7 @@ export function mountA2aGateway(app: Express, deps: A2aGatewayDeps): void {
       fail(RpcErrorCodes.INVALID_PARAMS, "No such session");
       return;
     }
-    const message = params["message"] as { contextId?: string; metadata?: { sender?: unknown } } | undefined;
+    const message = params["message"] as { contextId?: string; metadata?: { sender?: unknown; expectsResponse?: unknown } } | undefined;
     const content = textOf(message);
     if (!content) {
       fail(RpcErrorCodes.INVALID_PARAMS, "message.parts must carry text");
@@ -149,7 +149,8 @@ export function mountA2aGateway(app: Express, deps: A2aGatewayDeps): void {
       kind: "chat",
       content,
       requiresAck: true,
-      expectsResponse: true,
+      // A2A callers want an answer unless they say the message is only a notice.
+      expectsResponse: message?.metadata?.expectsResponse !== false,
       // Receivers drop messages from another channel namespace.
       identity: entry.identity,
     });
