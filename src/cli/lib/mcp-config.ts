@@ -127,7 +127,8 @@ export function readMcpConfig(path: string): McpConfigFile {
   const reject = (why: string) => new Error(`${path} ${why}\n  The file was not changed. Fix it by hand, then run this again.`);
   let root: unknown;
   try {
-    root = JSON.parse(readFileSync(path, "utf-8"));
+    const text = readFileSync(path, "utf-8").replace(/^\uFEFF/, "").trim();
+    root = text ? JSON.parse(text) : {}; // an empty file has nothing to lose
   } catch (err) {
     throw reject(err instanceof SyntaxError ? "is not valid JSON" : `could not be read: ${(err as Error).message}`);
   }

@@ -2,7 +2,7 @@
 import type { RegistryEntry, AgentListFilter } from "../types/messages.js";
 import { defaultRegistryUrl, registryFetch } from "./remote-config.js";
 
-export type RegistryErrorKind = "down" | "unauthorized" | "not-found" | "failed";
+export type RegistryErrorKind = "down" | "timeout" | "unauthorized" | "not-found" | "failed";
 
 /** Why a registry request failed, so callers stop reporting every error as "down". */
 export class RegistryError extends Error {
@@ -23,8 +23,8 @@ export class RegistryClient {
     try {
       res = await registryFetch(`${this.registryUrl}${path}`, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
     } catch (err) {
-      const why = (err as Error).name === "TimeoutError" ? "did not answer in time" : "is not reachable";
-      throw new RegistryError("down", `Registry ${why}: ${this.registryUrl}`);
+      if ((err as Error).name === "TimeoutError") throw new RegistryError("timeout", `Registry did not answer in time: ${this.registryUrl}`);
+      throw new RegistryError("down", `Registry is not reachable: ${this.registryUrl}`);
     }
     if (res.status === 401) {
       throw new RegistryError("unauthorized", `Registry rejected this machine's token: ${this.registryUrl}`);

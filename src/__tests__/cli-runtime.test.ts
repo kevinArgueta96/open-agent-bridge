@@ -15,6 +15,7 @@ import {
   isPidAlive,
   whichBinary,
   isOnPath,
+  startDaemon,
   stopDaemon,
 } from "../cli/lib/runtime.js";
 
@@ -130,11 +131,23 @@ describe("daemon meta", () => {
     }
   }, 20_000);
 
-  it("off Linux, signals the recorded pid only while the registry answers", async () => {
+  it.runIf(process.platform === "linux")("does not start over a hung daemon, nor lose its record", async () => {
+    const port = await freePort();
+    const daemon = await standIn(IDLE, daemonArgs(port));
+    try {
+      writeDaemonMeta(dir, { pid: daemon.pid, port });
+      await expect(startDaemon({ cwd: dir, port })).rejects.toThrow(`pid ${daemon.pid}`);
+      expect(readDaemonMeta(dir)?.pid).toBe(daemon.pid);
+    } finally {
+      daemon.kill("SIGKILL");
+    }
+  }, 30_000);
+
+  it("on macOS, tells its daemon from another program with ps", async () => {
     const platform = process.platform;
     const port = await freePort();
     const silent = await standIn(IDLE, []);
-    const daemon = await standIn(HEALTHY(port), []);
+    const daemon = await standIn(HEALTHY(port), daemonArgs(port));
     Object.defineProperty(process, "platform", { value: "darwin" });
     try {
       const deadPort = await freePort();

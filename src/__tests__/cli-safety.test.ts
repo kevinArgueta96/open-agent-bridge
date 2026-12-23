@@ -105,8 +105,8 @@ describe("registry errors", () => {
     expect(stderr).not.toContain("oab up");
   });
 
-  it("does not take any JSON answer for a registry", async () => {
-    const server = createServer((_req, res) => res.writeHead(500, { "content-type": "application/json" }).end("{}"));
+  it.each([200, 500])("does not take any JSON answer for a registry (HTTP %i)", async (status) => {
+    const server = createServer((_req, res) => res.writeHead(status, { "content-type": "application/json" }).end("{}"));
     const client = new RegistryClient(await listen(server));
     await expect(client.health()).rejects.toMatchObject({ kind: "failed" });
     expect(await client.isAvailable()).toBe(false);
@@ -118,7 +118,15 @@ describe("registry errors", () => {
     const url = await listen(server);
     await new Promise((res) => server.close(res));
     const err = await new RegistryClient(url).listAgents().catch((e: unknown) => e);
-    expect(describeError(err, url)).toEqual({ message: `Registry is not reachable: ${url}`, hint: "Start it with: oab up" });
+    expect(describeError(err, url)).toEqual({ message: `Registry is not reachable: ${url}`, hint: `Start it with: oab up --port ${new URL(url).port}` });
+    expect(describeError(err, "http://localhost:4999").hint).toBe("Start it with: oab up");
+    expect(describeError(err, "http://10.0.0.9:4999").hint).toMatch(/shared registry/);
+    process.env.AGENT_BRIDGE_TOKEN = "t";
+    try {
+      expect(describeError(err, "http://127.0.0.1:4777").hint).toMatch(/shared registry/);
+    } finally {
+      delete process.env.AGENT_BRIDGE_TOKEN;
+    }
   });
 });
 

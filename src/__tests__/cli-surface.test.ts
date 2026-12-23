@@ -108,12 +108,12 @@ describe("registry errors", () => {
 
   it.each(queries)("%s %s: says the registry is down on stderr and exits 1", async (...args) => {
     const res = await run([...args.filter(Boolean), "--registry-url", down]);
-    expect(res).toEqual({ code: 1, stdout: "", stderr: `✗ Registry is not reachable: ${down}\n  Start it with: oab up\n` });
+    expect(res).toEqual({ code: 1, stdout: "", stderr: `✗ Registry is not reachable: ${down}\n  Start it with: oab up --port ${new URL(down).port}\n` });
   });
 
   it("status says the same and keeps its exit code", async () => {
     const res = await run(["status", "--registry-url", down]);
-    expect(res).toEqual({ code: 0, stdout: `✗ Registry is not reachable: ${down}\n  Start it with: oab up\n`, stderr: "" });
+    expect(res).toEqual({ code: 0, stdout: `✗ Registry is not reachable: ${down}\n  Start it with: oab up --port ${new URL(down).port}\n`, stderr: "" });
   });
 
   it("does not call a rejected token a registry that is down", async () => {

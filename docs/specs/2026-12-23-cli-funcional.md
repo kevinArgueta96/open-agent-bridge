@@ -181,7 +181,7 @@ Las mejoras 1 y 2 son chicas, independientes y evitan daño: conviene entregarla
 | # | Situación | Comando | Salida esperada | Código |
 |---|---|---|---|---|
 | A1 | 3 sesiones vivas | `oab prune "" -y` | stderr: target vacío; no se cierra nada | 1 |
-| A2 | `api` y `api-web` vivas | `oab prune ap -y` | stderr: lista las dos con ID completo; no se cierra nada | 1 |
+| A2 (pendiente) | `api` y `api-web` vivas | `oab prune ap -y` | stderr: lista las dos con ID completo; no se cierra nada | 1 |
 | A3 | `registry.json` con el PID de otro programa, sin registry | `oab down` | "Cleared a stale PID file" con el PID; el otro programa sigue vivo | 0 |
 | A4 | `.mcp.json` con un comentario y otro servidor | `oab mcp config --write` | stderr: JSON inválido y la ruta; archivo sin cambios | 1 |
 | A5 | Registry caído | `oab status` | Dice que está caído y cómo levantarlo | 1 |
@@ -213,6 +213,8 @@ Las mejoras 1 y 2 son chicas, independientes y evitan daño: conviene entregarla
 | A30 | Archivo de token vacío | `oab registry start --token-file t` | stderr: token vacío; no arranca | 1 |
 | A31 | Cualquiera | `oab mcp config 2>/dev/null \| jq .` | JSON válido | 0 |
 | A32 | Una sesión viva | `oab prune <id> --json` | stdout: el plan; stderr: pide `-y`; no se cierra nada | 1 |
+
+**A2 queda pendiente.** La etapa 1 no cambió las coincidencias parciales de `prune`: cerrar varias sesiones por nombre de proyecto está documentado, así que pasar a rechazarlas es una decisión aparte.
 
 ## 6. Qué no hacer
 

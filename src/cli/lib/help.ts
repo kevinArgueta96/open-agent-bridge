@@ -55,6 +55,6 @@ export function formatHelp(cmd: Command, helper: Help): string {
     section(title, Object.entries(texts).filter(([name]) => pending.delete(name)));
   }
   section("Other", [...pending]); // nobody grouped these yet
-  out.push("Run `oab <command> --help` for its options.", "");
+  out.push("Run `oab <command> --help` for its options.", "Run `oab --version` for the version.", "");
   return out.join("\n");
 }

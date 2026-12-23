@@ -124,8 +124,8 @@ export function registerMcpCommand(program: Command): void {
         }
 
         console.log(chalk.bold("To connect Claude Code:"));
-        console.log(chalk.dim("  oab mcp config --write  # writes .mcp.json"));
-        console.log(chalk.dim("  oab mcp start           # or run directly"));
+        console.log(chalk.dim("  oab mcp config --write       # writes .mcp.json"));
+        console.log(chalk.dim("  open-agent-bridge mcp start  # or run directly"));
       } catch (err) {
         fail(err, options.registryUrl);
       }

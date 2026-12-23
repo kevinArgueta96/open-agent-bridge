@@ -123,7 +123,7 @@ oab up --port 4998
 
 ### `down`
 
-Stops the background registry. Reads the persisted port, sends `SIGTERM` (with a `SIGKILL` fallback) and cleans up the meta file. If it finds a dead PID, it cleans up the stale file. If there is a running registry that was **not** started as a daemon here, it reports it without killing it.
+Stops the background registry. Reads the persisted port, sends `SIGTERM` (with a `SIGKILL` fallback) and cleans up the meta file. If the recorded PID is dead or belongs to another program, it only cleans up the stale file. If there is a running registry that was **not** started as a daemon here, it reports it without killing it.
 
 ```bash
 oab down

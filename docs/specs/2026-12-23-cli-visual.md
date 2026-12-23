@@ -125,6 +125,7 @@ Registry and maintenance:
   start          Start an agent server for a project
 
 Run `oab <command> --help` for its options.
+Run `oab --version` for the version.
 ```
 
 commander 13.1 no trae grupos de comandos. El prototipo los arma con `configureHelp({ formatHelp })`.
@@ -198,11 +199,11 @@ $ oab status
 Después, igual en todos:
 
 ```text
-✗ Registry down: http://localhost:4999
+✗ Registry is not reachable: http://localhost:4999
   Start it with: oab up
 ```
 
-Si la dirección es de otra máquina, la segunda línea es `Check the network, then run: oab remote show`.
+Si la dirección es de otra máquina, la segunda línea es `Check the network and that the shared registry is running`.
 
 ### 4.4 `oab health` con una sesión activa (V2, V5)
 

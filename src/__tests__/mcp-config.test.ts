@@ -144,9 +144,15 @@ describe("writeMcpConfig", () => {
     expect(cfg.mcpServers[MCP_SERVER_NAME]).toBeDefined();
   });
 
+  it.each([["an empty file", ""], ["a file with a BOM", '\uFEFF{"mcpServers":{"other":{"command":"x"}}}']])("merges into %s", (_what, content) => {
+    writeFileSync(target, content, "utf-8");
+    writeMcpConfig(target, buildMcpServerEntry({ projectPath: dir, mode: "local" }));
+    const servers = Object.keys(JSON.parse(readFileSync(target, "utf-8")).mcpServers);
+    expect(servers).toEqual(content ? ["other", MCP_SERVER_NAME] : [MCP_SERVER_NAME]);
+  });
+
   it.each([
     ["a comment", '{\n  // mine\n  "mcpServers": { "other": { "command": "foo" } }\n}'],
-    ["an empty file", ""],
     ["an array", "[1]"],
     ["null", "null"],
     ["a string", '"x"'],

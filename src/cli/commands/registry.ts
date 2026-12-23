@@ -88,7 +88,7 @@ export function registerRegistryCommand(program: Command): void {
         console.log(chalk.green("✓") + " Registry is healthy");
         console.log(`  Agents: ${health.agents}`);
       } catch (err) {
-        reportError(err, options.registryUrl);
+        reportError(err, options.registryUrl, console.log); // the state is this command's result
       }
     });
 }

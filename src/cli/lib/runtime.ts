@@ -110,12 +110,16 @@ export function isPidAlive(pid: number): boolean {
 }
 
 /** True only if `pid` is the registry daemon of `port`: pids get reused, so a
- *  recorded one may belong to any other program by now. Linux reads the command
- *  line, which also recognises a hung daemon; elsewhere the registry must answer. */
+ *  recorded one may belong to any other program by now. The command line also
+ *  recognises a hung daemon; Windows has no cheap way to read it, so there the
+ *  registry must answer. */
 async function isRegistryProcess(pid: number, port: number, registryUrl: string): Promise<boolean> {
-  if (process.platform !== "linux") return isPidAlive(pid) && (await isRegistryUp(registryUrl));
+  if (process.platform === "win32") return isPidAlive(pid) && (await isRegistryUp(registryUrl));
   try {
-    return readFileSync(`/proc/${pid}/cmdline`, "utf-8").includes(`\0registry\0start\0--port\0${port}\0`);
+    const command = process.platform === "linux"
+      ? readFileSync(`/proc/${pid}/cmdline`, "utf-8").replaceAll("\0", " ")
+      : execFileSync("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf-8", stdio: ["ignore", "pipe", "ignore"] });
+    return `${command.trim()} `.includes(` registry start --port ${port} `);
   } catch {
     return false;
   }
@@ -166,6 +170,14 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<StartDaemon
 
   if (await isRegistryUp(registryUrl)) {
     return { pid: readPid(cwd) ?? -1, alreadyRunning: true };
+  }
+
+  // Ours but silent: still starting, or hung. A second one could not take the
+  // port, and its record would replace the only way to stop the first.
+  for (const meta of [readDaemonMeta(cwd), readUserMeta(port)]) {
+    if (meta?.port !== port || !(await isRegistryProcess(meta.pid, port, registryUrl))) continue;
+    if (await waitForRegistry(registryUrl, { up: true, timeoutMs: 10_000 })) return { pid: meta.pid, alreadyRunning: true };
+    throw new Error(`The registry (pid ${meta.pid}) is running but does not answer on ${registryUrl}. Restart it with: oab registry stop --port ${port} && oab up --port ${port}`);
   }
 
   mkdirSync(stateDir(cwd), { recursive: true });

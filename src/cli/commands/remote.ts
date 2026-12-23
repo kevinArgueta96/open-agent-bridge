@@ -29,7 +29,7 @@ async function report(registryUrl: string): Promise<void> {
     await new RegistryClient(registryUrl).listAgents(); // /health would not check the token
     console.log(chalk.green("✓") + " Registry reachable, token accepted");
   } catch (err) {
-    reportError(err, registryUrl);
+    reportError(err, registryUrl, console.log); // the state is this command's result
   }
   if (!isLoopbackUrl(registryUrl) && registryUrl.startsWith("http://")) {
     console.log(chalk.yellow("⚠") + " Plain http: the token and every message travel unencrypted. Use https (reverse proxy) or a VPN.");
