@@ -3,7 +3,7 @@
 // it is reached through the registry, and answers when its turn ends.
 import { type RegistryClient, RegistryError } from "../../client/registry-client.js";
 import type { Task } from "../../types/a2a.js";
-import type { RegistryEntry } from "../../types/messages.js";
+import { bridgeFor, type RegistryEntry } from "../../types/messages.js";
 
 export const isSession = (entry: RegistryEntry): boolean => entry.entryType === "client";
 
@@ -11,15 +11,23 @@ export const isSession = (entry: RegistryEntry): boolean => entry.entryType === 
  *  only report heartbeats. */
 export const isConnected = (entry: RegistryEntry): boolean => entry.connected ?? entry.healthy;
 
+/** The agents and sessions a person can write to, as `oab list` shows them:
+ *  without the dashboard, nor the bridge of a session that is there itself. */
+export function writable(all: RegistryEntry[]): RegistryEntry[] {
+  const bridges = new Set(all.map((a) => bridgeFor(a, all)?.agentId));
+  return all.filter((a) => a.agentId !== "client-dashboard-ui" && !bridges.has(a.agentId));
+}
+
 /** The one agent `target` names: its id, else its exact name, else a part of
  *  either. Never a guess: a message starts a turn, which costs tokens. */
 export async function resolveTarget(registry: RegistryClient, target: string): Promise<RegistryEntry> {
   const wanted = target.trim().toLowerCase();
   if (!wanted) throw new Error("Say which agent: its ID or name, as shown by oab list");
-  const agents = await registry.listAgents();
+  const all = await registry.listAgents();
+  const agents = writable(all);
   const names = (a: RegistryEntry) => [a.name, a.projectName].map((n) => n.toLowerCase());
   const matches = [
-    agents.filter((a) => a.agentId.toLowerCase() === wanted),
+    all.filter((a) => a.agentId.toLowerCase() === wanted),
     agents.filter((a) => names(a).includes(wanted)),
     agents.filter((a) => a.agentId.toLowerCase().startsWith(wanted) || names(a).some((n) => n.includes(wanted))),
   ].find((found) => found.length > 0);

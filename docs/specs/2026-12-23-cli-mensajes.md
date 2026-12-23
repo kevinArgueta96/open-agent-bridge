@@ -35,6 +35,8 @@ La parte común está en `src/cli/lib/messages.ts` y en `RegistryClient` (`sendT
 
 - A las sesiones les manda un **aviso** (`expectsResponse: false`) y no espera respuesta. Cada aviso igual abre un turno, que gasta tokens; la descripción del comando lo dice.
 - A los agentes, como hoy: espera la tarea.
+- Un solo mensaje por sesión: si tiene puente (Codex, OpenCode), va por él, igual que en `ask`. El dashboard no cuenta. Llega a todas las identidades.
+- Cada línea sale apenas se conoce: un agente lento no oculta a los demás.
 - Una línea por destino, con nombre e ID completo: `✓ <name> (<id>)  sent` para sesiones y `answered` para agentes; `✗ <name> (<id>)  <motivo>` si falló o si la tarea terminó en `failed`.
 - Código 1 si falló alguno. Un fallo no frena a los demás.
 - `--json` conserva los campos actuales (`agent`, `agentId`, `status`, `result`, `error`).

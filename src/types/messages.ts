@@ -129,3 +129,22 @@ export interface ChannelConversationListEntry {
   pendingMessageIds?: string[];
   status?: "pending" | "expired" | "answered" | "failed" | "active";
 }
+
+/** The bridge daemon that takes the messages of a Codex or OpenCode session, if
+ *  it has one. Both are registered, but writing to the two starts two turns. */
+export function bridgeFor(target: RegistryEntry, all: RegistryEntry[]): RegistryEntry | undefined {
+  const name = (target.clientInfo?.clientName ?? "").toLowerCase();
+  const version = target.clientInfo?.clientVersion ?? "";
+  if (version.endsWith("-bridge")) return undefined;
+  // Same client only: a Codex bridge on this project is another agent to OpenCode.
+  const bridges = name.includes("codex") ? ["app-server-bridge", "acp-bridge"] : name.includes("opencode") ? ["opencode-plugin-bridge"] : [];
+  return all.find(
+    (e) =>
+      e.entryType === "client" &&
+      e.projectPath === target.projectPath &&
+      sameMachine(e, target) &&
+      // Two identities on one project are two sessions, each with its bridge.
+      (e.identity ?? "global") === (target.identity ?? "global") &&
+      bridges.includes(e.clientInfo?.clientVersion ?? ""),
+  );
+}

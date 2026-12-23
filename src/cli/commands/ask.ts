@@ -4,6 +4,7 @@ import chalk from "chalk";
 import { RegistryClient } from "../../client/registry-client.js";
 import { A2AClient } from "../../client/a2a-client.js";
 import { defaultRegistryUrl } from "../../client/remote-config.js";
+import { bridgeFor } from "../../types/messages.js";
 import { fail, reportError } from "../lib/errors.js";
 import { isConnected, isSession, resolveTarget, taskText, waitForReply, withProgress } from "../lib/messages.js";
 
@@ -37,7 +38,8 @@ export function registerAskCommand(program: Command): void {
         if (!session && !options.wait) refuse(`--no-wait only works with sessions, and ${entry.name} is an agent that answers in the same request`);
         if (!session && seconds > MAX_AGENT_TIMEOUT_S) refuse(`--timeout can be up to ${MAX_AGENT_TIMEOUT_S} for ${entry.name}, an agent that answers in the same request`);
 
-        const sent = session ? await registry.sendToSession(entry.agentId, message) : undefined;
+        const to = session ? (bridgeFor(entry, await registry.listAgents()) ?? entry) : entry;
+        const sent = session ? await registry.sendToSession(to.agentId, message) : undefined;
 
         const alreadySent = sent ? `The message was already delivered to the registry. Task: ${sent.id}` : "The message was already sent";
         const onInterrupt = () => {
@@ -46,7 +48,7 @@ export function registerAskCommand(program: Command): void {
           process.exit(130);
         };
         process.once("SIGINT", onInterrupt);
-        if (sent && !isConnected(entry)) {
+        if (sent && !isConnected(to)) {
           console.error(`${chalk.yellow("⚠")} ${entry.name} is not connected right now. It will see the message when it reconnects`);
         }
         if (sent && !options.wait) {
@@ -55,7 +57,7 @@ export function registerAskCommand(program: Command): void {
         }
 
         const work = sent
-          ? waitForReply(registry, entry.agentId, sent, seconds * 1000)
+          ? waitForReply(registry, to.agentId, sent, seconds * 1000)
           : new A2AClient(entry.url, seconds * 1000).sendTask({
               message: { role: "user", parts: [{ type: "text", text: message }] },
               metadata: options.skill ? { skillId: options.skill } : undefined,

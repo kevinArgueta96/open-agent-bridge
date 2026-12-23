@@ -279,7 +279,7 @@ Comportamiento actual:
 
 ### `broadcast <message>`
 
-Envía el mismo mensaje a todas las sesiones y agentes saludables. Inicia un turno en cada sesión, y cada uno gasta tokens.
+Envía el mismo mensaje a todas las sesiones y agentes saludables. Llega a todas las identidades e inicia un turno en cada sesión: cada uno gasta tokens.
 
 Opciones:
 

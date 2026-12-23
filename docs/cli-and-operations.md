@@ -279,7 +279,7 @@ Current behavior:
 
 ### `broadcast <message>`
 
-Sends the same message to all healthy sessions and agents. It starts a turn in every session, and each one costs tokens.
+Sends the same message to all healthy sessions and agents. It reaches every identity, and starts a turn in every session: each one costs tokens.
 
 Options:
 

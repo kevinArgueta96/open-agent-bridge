@@ -7,6 +7,7 @@ import { resolveTarget, taskText, waitForReply } from "../cli/lib/messages.js";
 import { RegistryClient } from "../client/registry-client.js";
 import { RegistryServer } from "../registry/server.js";
 import type { Task } from "../types/a2a.js";
+import { bridgeFor, type RegistryEntry } from "../types/messages.js";
 
 // The registry keeps its SQLite under $HOME: never the real one.
 const realHome = process.env["HOME"];
@@ -100,5 +101,26 @@ describe("taskText", () => {
   it("reads the reason of a task that brings no artifacts, as other A2A servers send it", () => {
     const task = { id: "t", status: { state: "failed", message: { role: "agent", parts: [{ type: "text", text: "no disk" }] } } };
     expect(taskText(task as unknown as Task)).toBe("no disk");
+  });
+});
+
+describe("a session with a bridge", () => {
+  const entry = (agentId: string, clientName: string, clientVersion: string) =>
+    ({ agentId, name: "cx", projectName: "cx", projectPath: "/w/cx", entryType: "client", clientInfo: { clientName, clientVersion } }) as RegistryEntry;
+  const inner = entry("client-codex-9", "codex-mcp-client", "0.170");
+  const bridge = entry("client-codex-bridge", "codex", "app-server-bridge");
+  const listing = (...agents: RegistryEntry[]) => ({ listAgents: async () => agents }) as unknown as RegistryClient;
+
+  it("is one target by name, not two", async () => {
+    expect(await resolveTarget(listing(bridge, inner), "cx")).toBe(inner);
+    expect(await resolveTarget(listing(bridge), "cx")).toBe(bridge); // alone, it is the session
+    expect(await resolveTarget(listing(bridge, inner), "client-codex-bridge")).toBe(bridge);
+  });
+
+  it("is written to through its own bridge, not the one of another identity", () => {
+    const mine = { ...inner, identity: "ticket-2" };
+    const myBridge = { ...bridge, agentId: "client-codex-bridge-2", identity: "ticket-2" };
+    expect(bridgeFor(mine, [bridge, inner, mine, myBridge])).toBe(myBridge);
+    expect(bridgeFor(mine, [bridge, inner, mine])).toBeUndefined();
   });
 });

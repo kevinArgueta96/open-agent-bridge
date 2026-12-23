@@ -1302,7 +1302,7 @@ Once installed globally, run `oab <command>` (or `open-agent-bridge <command>`).
 | `prompt init [--force]` / `prompt show` | Write the incoming-message prompt template to `~/.config/open-agent-bridge/prompt.md` to edit it / show the one in effect with a sample. See [Customizing the prompt](#customizing-the-prompt). |
 | `dashboard` | Print or open the dashboard URL in the browser. |
 
-`ask`, `broadcast` and `health` work with live sessions and with `oab start` agents. A message to a session starts a turn and costs tokens; `broadcast` does so in every session. To ask a session and get its answer:
+`ask`, `broadcast` and `health` work with live sessions and with `oab start` agents. A message to a session starts a turn and costs tokens; `broadcast` does so in every session, whatever its identity. To ask a session and get its answer:
 
 ```bash
 oab ask web-app "Which endpoint creates a payment?"
@@ -1455,7 +1455,7 @@ Test coverage includes: injection prompt contract (`injection-prompt.test.ts`), 
 - **Dashboard `handleChannelMessage` depends on `toAgentId` in broadcast.** When a channel message is broadcast without a `toAgentId`, the dashboard may not correctly attribute it to the right conversation in the UI — this is a known issue with the current broadcast routing in the registry WebSocket relay.
 - **`tasks/sendSubscribe` not implemented.** End-to-end A2A streaming (Server-Sent Events per task) is not yet supported. The method is a stub — it is not announced in the Agent Card.
 - **Antigravity push depends on `attach` and an undocumented RPC.** Live delivery starts after agy's agent runs `open-agent-bridge antigravity attach` (the SessionStart hook asks for it on the first turn; agy may ask permission once). Until then, and before agy has a conversation at all, messages wait for the Stop hook at the end of the next turn. `SendUserCascadeMessage` is an internal language-server RPC that may change between `agy` versions (isolated in `antigravity-ls-client.ts`). Identity scoping for agy is not verified.
-- **Identity is a hard wall.** Cross-namespace delegation is intentionally impossible — the sender must run in the same `--identity` as the recipient. A multi-ticket coordinator has to send per namespace. The registry storage remains a global pool; isolation is enforced by inbox/`list_agents` filtering, not at the registry API.
+- **Identity is a hard wall.** Cross-namespace delegation is intentionally impossible — the sender must run in the same `--identity` as the recipient. A multi-ticket coordinator has to send per namespace. The CLI (`oab ask`, `oab broadcast`) is the operator's and reaches every namespace. The registry storage remains a global pool; isolation is enforced by inbox/`list_agents` filtering, not at the registry API.
 
 ---
 

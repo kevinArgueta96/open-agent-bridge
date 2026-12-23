@@ -39,11 +39,11 @@ function broadcast(...args: string[]) {
   });
 }
 
-async function register(agentId: string, name: string, entryType: "client" | "agent", agentUrl = "") {
+async function register(agentId: string, name: string, entryType: "client" | "agent", agentUrl = "", extra: object = {}) {
   const res = await fetch(`${url}/agents`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ agentId, name, projectName: name, projectPath: `/w/${agentId}`, projectType: "node", url: agentUrl, wsUrl: "", port: 0, skills: [], entryType }),
+    body: JSON.stringify({ agentId, name, projectName: name, projectPath: `/w/${agentId}`, projectType: "node", url: agentUrl, wsUrl: "", port: 0, skills: [], entryType, ...extra }),
   });
   expect(res.ok).toBe(true);
 }
@@ -117,6 +117,23 @@ describe("oab broadcast", () => {
       `✓ shop (${SESSIONS[0]})  sent`,
       "✓ worker (agent-ok)  answered",
     ]);
+  });
+
+  it("writes once to a session with a bridge, and not to the dashboard", async () => {
+    const codex = (agentId: string, clientName: string, clientVersion: string) =>
+      register(agentId, "cx", "client", "", { projectPath: "/w/cx", clientInfo: { clientName, clientVersion } });
+    await codex("client-codex-inner", "codex-mcp-client", "0.170");
+    await codex("client-codex-bridge", "codex", "app-server-bridge");
+    await register("client-dashboard-ui", "dashboard", "client");
+    const { stdout } = await broadcast("just once");
+    for (const id of ["client-codex-inner", "client-codex-bridge", "client-dashboard-ui"]) await fetch(`${url}/agents/${id}`, { method: "DELETE" });
+
+    expect(stdout.trimEnd().split("\n")).toHaveLength(4);
+    expect(stdout).toContain("✓ cx (client-codex-inner)  sent"); // the one `oab list` shows
+    expect((await inbox("client-codex-bridge")).map((m) => m.content)).toEqual(["just once"]);
+    expect(await inbox("client-codex-inner")).toEqual([]);
+    expect(await inbox("client-dashboard-ui")).toEqual([]);
+    agentRequests.length = 0;
   });
 
   describe("when some targets fail", () => {

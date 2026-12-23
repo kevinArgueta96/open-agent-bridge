@@ -45,7 +45,7 @@ const HOST_INBOX_CLIENTS = new Set(["opencode", "pi"]);
 import { selectConversationsToClear } from "./clear-scope.js";
 import { RegistryServer } from "../registry/server.js";
 import type { RegistryEntry, AgentMessage, ChannelMessage, AgentRegistration } from "../types/messages.js";
-import { sameMachine } from "../types/messages.js";
+import { bridgeFor, sameMachine } from "../types/messages.js";
 import { defaultRegistryUrl, isLoopbackUrl, localHostName, machineIdSuffix } from "../client/remote-config.js";
 
 export interface McpAdapterOptions {
@@ -1665,30 +1665,11 @@ export class McpAgentBridge {
    *  Returns the original entry unchanged for Claude Code / Antigravity targets and
    *  for entries that are already a bridge. */
   private async resolveDeliverableTarget(target: RegistryEntry): Promise<RegistryEntry> {
-    const clientVersion = target.clientInfo?.clientVersion ?? "";
-    const clientName = (target.clientInfo?.clientName ?? "").toLowerCase();
-    const isBridge =
-      clientVersion === "app-server-bridge" || clientVersion === "opencode-plugin-bridge";
-    const isCodex = clientName.includes("codex");
-    const isOpenCode = clientName === "opencode" || clientName.includes("opencode");
-
-    if ((!isCodex && !isOpenCode) || isBridge) return target;
-
     try {
-      const all = await this.registry.listAgents();
-      const bridge = all.find(
-        (e) =>
-          e.entryType === "client" &&
-          e.projectPath === target.projectPath &&
-          sameMachine(e, target) &&
-          // Same client only: a Codex bridge on this project is another agent to OpenCode.
-          (isCodex
-            ? e.clientInfo?.clientVersion === "app-server-bridge" || e.clientInfo?.clientVersion === "acp-bridge"
-            : e.clientInfo?.clientVersion === "opencode-plugin-bridge"),
-      );
+      const bridge = bridgeFor(target, await this.registry.listAgents());
       if (bridge) {
         console.error(
-          `[MCP] Auto-redirect ${target.agentId.slice(0, 24)} (${clientName} inner client) ` +
+          `[MCP] Auto-redirect ${target.agentId.slice(0, 24)} (${target.clientInfo?.clientName} inner client) ` +
             `→ ${bridge.agentId.slice(0, 24)} (bridge) — bridge injects the turn into the CLI.`,
         );
         return bridge;

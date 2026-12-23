@@ -157,6 +157,8 @@ export class RegistryClient {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ jsonrpc: "2.0", id: randomUUID(), method, params }),
     });
+    // An unknown session comes with HTTP 200: a 404 is a registry without the gateway.
+    if (res.status === 404) throw new RegistryError("failed", "The registry is too old to reach sessions. Update oab where it runs and restart it");
     if (!res.ok) throw new RegistryError("failed", `Registry error: ${res.status}`);
     const body = (await res.json()) as JsonRpcResponse;
     if (isJsonRpcError(body)) throw new RegistryError("failed", body.error.message); // comes with HTTP 200

@@ -481,7 +481,7 @@ oab broadcast <message> [options]
 | `--json` | — | Salida en JSON, con `agent`, `agentId`, `status`, `result` y `error`. |
 | `--registry-url <url>` | `http://localhost:4999` | URL del registry. |
 
-**Inicia un turno en cada sesión, y cada uno gasta tokens.**
+**Llega a todas las identidades e inicia un turno en cada sesión: cada uno gasta tokens.**
 
 - Las sesiones reciben un aviso que no espera respuesta. `broadcast` no las espera.
 - Los agentes de `oab start` reciben una tarea, y `broadcast` la espera.
