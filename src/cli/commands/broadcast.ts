@@ -4,6 +4,7 @@ import chalk from "chalk";
 import { RegistryClient } from "../../client/registry-client.js";
 import { A2AClient } from "../../client/a2a-client.js";
 import { defaultRegistryUrl } from "../../client/remote-config.js";
+import { fail } from "../lib/errors.js";
 
 export function registerBroadcastCommand(program: Command): void {
   program
@@ -53,9 +54,8 @@ export function registerBroadcastCommand(program: Command): void {
           const icon = r.status === "fulfilled" ? chalk.green("✓") : chalk.red("✗");
           console.log(`${icon} ${chalk.cyan(r.agent)}`);
         }
-      } catch {
-        console.error(chalk.red("Registry not available"));
-        process.exit(1);
+      } catch (err) {
+        fail(err, options.registryUrl);
       }
     });
 }

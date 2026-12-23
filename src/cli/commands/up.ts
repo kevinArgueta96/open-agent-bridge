@@ -12,7 +12,8 @@ import {
   isPidAlive,
   DEFAULT_REGISTRY_PORT,
 } from "../lib/runtime.js";
-import { defaultRegistryUrl, isLoopbackUrl, isSharedRegistry } from "../../client/remote-config.js";
+import { defaultRegistryUrl, isSharedRegistry } from "../../client/remote-config.js";
+import { reportError } from "../lib/report.js";
 
 export function registerUpCommand(program: Command): void {
   program
@@ -23,7 +24,7 @@ export function registerUpCommand(program: Command): void {
       const port = Number(options.port);
       const remote = defaultRegistryUrl();
       if (isSharedRegistry(remote)) {
-        console.log(chalk.yellow("!") + ` This machine uses the shared registry at ${remote}; nothing to start here.`);
+        console.log(chalk.yellow("⚠") + ` This machine uses the shared registry at ${remote}; nothing to start here.`);
         console.log(chalk.dim("  Check it with: oab remote show   ·   Go back to a local registry: oab remote clear"));
         return;
       }
@@ -63,15 +64,15 @@ export function registerUpCommand(program: Command): void {
     .option("--registry-url <url>", "Registry URL", defaultRegistryUrl())
     .action(async (options) => {
       const client = new RegistryClient(options.registryUrl);
-      const up = await client.isAvailable();
-
-      if (!up) {
-        console.log(chalk.red("✗") + " Registry: down" + chalk.dim(`  (${options.registryUrl})`));
-        console.log(chalk.dim(isLoopbackUrl(options.registryUrl) ? "  Start it with: oab up" : "  It runs on another machine: check the network, then `oab remote show`"));
+      let health: Awaited<ReturnType<RegistryClient["health"]>>;
+      try {
+        health = await client.health();
+      } catch (err) {
+        // The state is this command's result: stdout, exit 0.
+        reportError(err, options.registryUrl, console.log);
         return;
       }
 
-      const health = await client.health();
       console.log(chalk.green("✓") + " Registry: up");
       console.log(`  URL:       ${options.registryUrl}`);
       console.log(`  Agents:    ${health.agents}`);

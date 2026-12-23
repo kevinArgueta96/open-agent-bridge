@@ -11,6 +11,8 @@ import {
   resolveRemote,
   writeRemoteConfig,
 } from "../../client/remote-config.js";
+import { RegistryClient } from "../../client/registry-client.js";
+import { reportError } from "../lib/report.js";
 
 /** "ok" | "unauthorized" | "down" — /agents needs the token, /health does not. */
 export async function probeRegistry(registryUrl: string): Promise<"ok" | "unauthorized" | "down"> {
@@ -23,10 +25,12 @@ export async function probeRegistry(registryUrl: string): Promise<"ok" | "unauth
 }
 
 async function report(registryUrl: string): Promise<void> {
-  const state = await probeRegistry(registryUrl);
-  if (state === "ok") console.log(chalk.green("✓") + " Registry reachable, token accepted");
-  else if (state === "unauthorized") console.log(chalk.red("✗") + " Registry reachable, but it rejected the token");
-  else console.log(chalk.red("✗") + " Registry not reachable");
+  try {
+    await new RegistryClient(registryUrl).listAgents(); // /health would not check the token
+    console.log(chalk.green("✓") + " Registry reachable, token accepted");
+  } catch (err) {
+    reportError(err, registryUrl);
+  }
   if (!isLoopbackUrl(registryUrl) && registryUrl.startsWith("http://")) {
     console.log(chalk.yellow("⚠") + " Plain http: the token and every message travel unencrypted. Use https (reverse proxy) or a VPN.");
   }

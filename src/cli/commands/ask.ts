@@ -1,9 +1,10 @@
 // open-agent-bridge ask <agent-id> <message>
 import type { Command } from "commander";
 import chalk from "chalk";
-import { RegistryClient } from "../../client/registry-client.js";
+import { RegistryClient, RegistryError } from "../../client/registry-client.js";
 import { A2AClient } from "../../client/a2a-client.js";
 import { defaultRegistryUrl } from "../../client/remote-config.js";
+import { fail } from "../lib/errors.js";
 
 export function registerAskCommand(program: Command): void {
   program
@@ -19,7 +20,8 @@ export function registerAskCommand(program: Command): void {
       const startTime = Date.now();
 
       try {
-        const entry = await registry.getAgent(agentId).catch(async () => {
+        const entry = await registry.getAgent(agentId).catch(async (err) => {
+          if (!(err instanceof RegistryError && err.kind === "not-found")) throw err;
           // Try by name/project
           const all = await registry.listAgents();
           return all.find(
@@ -30,15 +32,14 @@ export function registerAskCommand(program: Command): void {
         });
 
         if (!entry) {
-          console.error(chalk.red(`Agent "${agentId}" not found`));
-          process.exit(1);
+          fail(new Error(`Agent "${agentId}" not found`), options.registryUrl);
         }
 
         console.error(
           chalk.cyan(`[→ SENDING] `) +
-          chalk.white(`${entry.name} (${entry.agentId.slice(0, 8)})`) +
-          (options.skill ? chalk.gray(` skill: ${options.skill}`) : "") +
-          chalk.gray(` — "${message.slice(0, 60)}${message.length > 60 ? "..." : ""}"`)
+          `${entry.name} (${entry.agentId})` +
+          (options.skill ? chalk.dim(` skill: ${options.skill}`) : "") +
+          chalk.dim(` — "${message.slice(0, 60)}${message.length > 60 ? "..." : ""}"`)
         );
 
         // Try registry relay if --relay flag is set
@@ -57,17 +58,17 @@ export function registerAskCommand(program: Command): void {
             const elapsed = Date.now() - startTime;
             if (relayResult.delivered) {
               console.error(
-                chalk.green(`[✓ RELAYED] `) +
-                chalk.gray(`via ${relayResult.via} (${elapsed}ms)`)
+                chalk.green("✓") + " Relayed " +
+                chalk.dim(`via ${relayResult.via} (${elapsed}ms)`)
               );
               console.error(
                 chalk.yellow(`Note: WS relay delivers async. Use direct HTTP for sync response.`)
               );
               return;
             }
-            console.error(chalk.yellow(`[!] WS relay not available, falling back to HTTP`));
+            console.error(`${chalk.yellow("⚠")} WS relay not available, falling back to HTTP`);
           } catch {
-            console.error(chalk.yellow(`[!] Relay failed, falling back to direct HTTP`));
+            console.error(`${chalk.yellow("⚠")} Relay failed, falling back to direct HTTP`);
           }
         }
 
@@ -78,14 +79,14 @@ export function registerAskCommand(program: Command): void {
             parts: [{ type: "text", text: message }],
           },
           metadata: options.skill ? { skillId: options.skill } : undefined,
-        });
+        }).catch((err) => fail(new Error(`${entry.name}: ${err instanceof Error ? err.message : String(err)}`), options.registryUrl));
 
         const elapsed = Date.now() - startTime;
         console.error(
           chalk.green(`[← RESPONSE] `) +
-          chalk.white(`${entry.name}`) +
-          chalk.gray(` (${elapsed}ms)`) +
-          chalk.gray(` task: ${task.id.slice(0, 8)} state: ${task.status.state}`)
+          entry.name +
+          chalk.dim(` (${elapsed}ms)`) +
+          chalk.dim(` task: ${task.id} state: ${task.status.state}`)
         );
 
         if (options.json) {
@@ -103,13 +104,7 @@ export function registerAskCommand(program: Command): void {
           console.log(chalk.yellow(`Task ${task.id} — state: ${task.status.state}`));
         }
       } catch (err) {
-        const elapsed = Date.now() - startTime;
-        console.error(
-          chalk.red(`[✗ ERROR] `) +
-          chalk.gray(`(${elapsed}ms) `) +
-          chalk.red(`${err instanceof Error ? err.message : String(err)}`)
-        );
-        process.exit(1);
+        fail(err, options.registryUrl);
       }
     });
 }

@@ -3,6 +3,7 @@ import type { Command } from "commander";
 import chalk from "chalk";
 import { RegistryClient } from "../../client/registry-client.js";
 import { defaultRegistryUrl } from "../../client/remote-config.js";
+import { fail } from "../lib/errors.js";
 
 export function registerFindCommand(program: Command): void {
   program
@@ -40,13 +41,12 @@ export function registerFindCommand(program: Command): void {
 
         console.log(chalk.bold(`\nAgents matching "${query}" (${results.length})\n`));
         for (const agent of results) {
-          console.log(`  ${chalk.cyan(agent.name)}  ${agent.agentId.slice(0, 8)}...`);
+          console.log(`  ${chalk.cyan(agent.name)}  ${agent.agentId}`);
           console.log(`    Path:   ${agent.projectPath}`);
           console.log(`    Skills: ${agent.card.skills.map((s) => s.id).join(", ")}`);
         }
-      } catch {
-        console.error(chalk.red("Registry not available"));
-        process.exit(1);
+      } catch (err) {
+        fail(err, options.registryUrl);
       }
     });
 }

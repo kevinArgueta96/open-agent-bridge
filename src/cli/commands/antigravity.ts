@@ -15,6 +15,7 @@ import { AntigravityLsBridgeService } from "../../client/antigravity-ls-bridge-s
 import { lsTargetFromEnv, readAgyConversation, writeAgyConversation } from "../../client/antigravity-ls-client.js";
 import { RegistryClient } from "../../client/registry-client.js";
 import { defaultRegistryUrl } from "../../client/remote-config.js";
+import { fail } from "../lib/errors.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -73,7 +74,7 @@ function recordAgyConversation(payload: HookPayload): boolean {
       return true;
     }
     // agy logs hook stderr: say which piece is missing (names only, never values).
-    const missing = [!target?.csrf && "LS address/token (run `open-agent-bridge antigravity attach` from agy)", !cascadeId && "conversation id", !agyPid && "agy pid"];
+    const missing = [!target?.csrf && "LS address/token (run `oab antigravity attach` from agy)", !cascadeId && "conversation id", !agyPid && "agy pid"];
     console.error(`[antigravity] live delivery off — missing ${missing.filter(Boolean).join(", ")}`);
   } catch (err) {
     console.error("[antigravity] could not record the conversation:", err instanceof Error ? err.message : err);
@@ -113,11 +114,11 @@ export function registerAntigravityCommand(program: Command): void {
   // live conversation) and the skill.
   antigravity
     .command("install-plugin")
-    .description("Install the open-agent-bridge plugin into agy: MCP server, hooks for live delivery, and the skill")
+    .description("Install the oab plugin into agy: MCP server, hooks for live delivery, and the skill")
     .action(() => {
       const pluginDir = resolve(__dirname, "../../../plugins/open-agent-bridge");
       if (!existsSync(join(pluginDir, "plugin.json"))) {
-        console.error(chalk.red("✗") + ` plugin not found at ${pluginDir}`);
+        console.error(chalk.red("✗") + ` Plugin not found at ${pluginDir}`);
         process.exit(1);
       }
       try {
@@ -128,7 +129,7 @@ export function registerAntigravityCommand(program: Command): void {
       }
       // Where the sidecar lived before plugins carried it; agy no longer loads it.
       rmSync(join(homedir(), ".gemini", "config", "sidecars", "open-agent-bridge"), { recursive: true, force: true });
-      console.log(chalk.green("✓") + " open-agent-bridge plugin installed in agy — restart agy to load it.");
+      console.log(chalk.green("✓") + " oab plugin installed in agy — restart agy to load it.");
     });
 
   // ── antigravity attach ───────────────────────────────────────────────────────
@@ -136,9 +137,9 @@ export function registerAntigravityCommand(program: Command): void {
   // hooks or MCP servers — so the agent runs this once per conversation.
   antigravity
     .command("attach")
-    .description("Run from inside agy (by its agent): let open-agent-bridge start turns in this conversation")
+    .description("Run from inside agy (by its agent): let oab start turns in this conversation")
     .action(() => {
-      if (recordAgyConversation({})) console.log("open-agent-bridge: live delivery on for this agy session.");
+      if (recordAgyConversation({})) console.log(chalk.green("✓") + " Live delivery on for this agy session.");
       else process.exitCode = 1;
     });
 
@@ -232,7 +233,7 @@ export function registerAntigravityCommand(program: Command): void {
         verbose: options.verbose ?? true,
       });
       if (options.once) {
-        const n = await service.runOnce();
+        const n = await service.runOnce().catch((err) => fail(err, options.registryUrl));
         console.error(`[antigravity ls-push] injected ${n} message(s)`);
         return;
       }

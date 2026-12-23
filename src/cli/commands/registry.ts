@@ -7,6 +7,7 @@ import { RegistryServer } from "../../registry/server.js";
 import { RegistryClient } from "../../client/registry-client.js";
 import { isRegistryUp, startDaemon, stopDaemon, DEFAULT_REGISTRY_PORT } from "../lib/runtime.js";
 import { defaultRegistryUrl } from "../../client/remote-config.js";
+import { reportError } from "../lib/report.js";
 
 export function registerRegistryCommand(program: Command): void {
   const registry = program.command("registry").description("Manage the agent registry");
@@ -86,8 +87,8 @@ export function registerRegistryCommand(program: Command): void {
         const health = await client.health();
         console.log(chalk.green("✓") + " Registry is healthy");
         console.log(`  Agents: ${health.agents}`);
-      } catch {
-        console.log(chalk.red("✗") + " Registry not available at " + options.registryUrl);
+      } catch (err) {
+        reportError(err, options.registryUrl);
       }
     });
 }

@@ -43,7 +43,7 @@ export function registerOpenCodeCommand(program: Command): void {
   opencode
     .command("install-plugin")
     .description(
-      "Install the open-agent-bridge plugin into an OpenCode project (or globally). " +
+      "Install the oab plugin into an OpenCode project (or globally). " +
         "It registers the MCP server and turns each channel message into a new turn in the " +
         "session in use; on OpenCode 2 its terminal half also opens that session from the home screen.",
     )
@@ -65,7 +65,7 @@ export function registerOpenCodeCommand(program: Command): void {
       }
 
       const scope = isGlobal ? "global (~/.config/opencode/)" : `project (${projectPath})`;
-      console.log(chalk.bold(`\n[open-agent-bridge] opencode install-plugin\n`));
+      console.log(chalk.bold("\noab opencode install-plugin\n"));
       console.log(`  Scope:      ${scope}`);
       console.log(`  Plugin dir: ${pluginDir}`);
       console.log(`  Config:     ${configPath}`);
@@ -79,7 +79,7 @@ export function registerOpenCodeCommand(program: Command): void {
       try {
         sourceDir = resolvePluginSourceDir();
       } catch (err) {
-        console.error(chalk.red(`Error: ${err instanceof Error ? err.message : String(err)}`));
+        console.error(`${chalk.red("✗")} ${err instanceof Error ? err.message : String(err)}`);
         process.exit(1);
       }
 

@@ -669,6 +669,7 @@ oab dashboard [options]
 | `AGENT_BRIDGE_TOKEN` | — | Token del registry. En `registry start`, el que se exige; en los clientes, el que se presenta. |
 | `AGENT_BRIDGE_HOST` | hostname | Nombre con el que esta máquina aparece ante las demás en un registry compartido. |
 | `XDG_CONFIG_HOME` | `~/.config` | Dónde se buscan `open-agent-bridge/prompt.md` y `open-agent-bridge/remote.json`. |
+| `NO_COLOR` | — | Cualquier valor no vacío apaga todos los colores del CLI. |
 | `ANTHROPIC_API_KEY` | — | Requerida por el backend de Claude (`start --claude`) para skills como `code-review`/`claude-execute`. |
 
 Las flags `--identity` y `--project` de los comandos tienen prioridad sobre estas variables.

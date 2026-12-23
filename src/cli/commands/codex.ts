@@ -13,6 +13,7 @@ import { RegistryServer } from "../../registry/server.js";
 import { RegistryClient } from "../../client/registry-client.js";
 import { buildMcpServerEntry, writeCodexProjectConfig } from "../lib/mcp-config.js";
 import { defaultRegistryUrl, isLoopbackUrl } from "../../client/remote-config.js";
+import { fail } from "../lib/errors.js";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise((resolve) => {
@@ -59,11 +60,11 @@ export function registerCodexCommand(program: Command): void {
       const requestedPort = Number(options.appServerPort);
       const appServerPort = await findAvailablePort(requestedPort);
       if (appServerPort !== requestedPort) {
-        console.log(chalk.yellow(`  Port ${requestedPort} busy → using ${appServerPort}`));
+        console.log(`${chalk.yellow("⚠")} Port ${requestedPort} busy → using ${appServerPort}`);
       }
       const appServerWsUrl = `ws://127.0.0.1:${appServerPort}`;
 
-      console.log(chalk.bold("\n[open-agent-bridge] codex start\n"));
+      console.log(chalk.bold("\noab codex start\n"));
       console.log(`  Project:    ${projectPath}`);
       console.log(`  Registry:   ${registryUrl}`);
       console.log(`  App-server: ${appServerWsUrl}`);
@@ -75,11 +76,8 @@ export function registerCodexCommand(program: Command): void {
       try {
         await registryClient.health();
         console.log(chalk.green("✓") + " Registry already running at " + registryUrl);
-      } catch {
-        if (!isLoopbackUrl(registryUrl)) {
-          console.error(chalk.red("✗") + ` Remote registry not reachable: ${registryUrl}. Check the network, or run: oab remote show`);
-          process.exit(1);
-        }
+      } catch (err) {
+        if (!isLoopbackUrl(registryUrl)) fail(err, registryUrl);
         console.log(chalk.yellow("→") + " Registry not found — starting embedded registry…");
         const registryPort = Number(new URL(registryUrl).port) || 4999;
         embeddedRegistry = new RegistryServer(registryPort);
@@ -113,7 +111,7 @@ export function registerCodexCommand(program: Command): void {
       try {
         await bridge.start();
       } catch (err) {
-        console.error(chalk.red("Failed to start bridge:"), err instanceof Error ? err.message : err);
+        console.error(chalk.red("✗") + " Failed to start bridge:", err instanceof Error ? err.message : err);
         if (embeddedRegistry) await embeddedRegistry.stop();
         process.exit(1);
       }
@@ -183,7 +181,7 @@ export function registerCodexCommand(program: Command): void {
       const requestedPort = Number(options.appServerPort);
       const appServerPort = await findAvailablePort(requestedPort);
       if (appServerPort !== requestedPort) {
-        console.log(chalk.yellow(`  Port ${requestedPort} busy → using ${appServerPort}`));
+        console.log(`${chalk.yellow("⚠")} Port ${requestedPort} busy → using ${appServerPort}`);
       }
 
       const bridge = new CodexAppServerBridge({
@@ -194,7 +192,7 @@ export function registerCodexCommand(program: Command): void {
         effort: options.effort,
       });
 
-      console.log(chalk.bold("\n[open-agent-bridge] Codex app-server bridge\n"));
+      console.log(chalk.bold("\nCodex app-server bridge\n"));
       console.log(`  Project:    ${projectPath}`);
       console.log(`  Registry:   ${options.registryUrl}`);
       console.log(`  App-server: ws://127.0.0.1:${appServerPort}`);
@@ -203,7 +201,7 @@ export function registerCodexCommand(program: Command): void {
       try {
         await bridge.start();
       } catch (err) {
-        console.error(chalk.red("Failed to start bridge:"), err instanceof Error ? err.message : err);
+        console.error(chalk.red("✗") + " Failed to start bridge:", err instanceof Error ? err.message : err);
         process.exit(1);
       }
 
@@ -211,7 +209,7 @@ export function registerCodexCommand(program: Command): void {
       console.log(chalk.cyan(`  codex --remote ws://127.0.0.1:${appServerPort}\n`));
 
       const shutdown = async () => {
-        console.log("\n[open-agent-bridge] Shutting down...");
+        console.log("\nShutting down...");
         await bridge.stop();
         process.exit(0);
       };
@@ -226,21 +224,21 @@ export function registerCodexCommand(program: Command): void {
 
   codex
     .command("tmux-bind")
-    .description("Bind the current Codex client session to a tmux pane so open-agent-bridge can inject follow-up prompts")
+    .description("Bind the current Codex client session to a tmux pane so oab can inject follow-up prompts")
     .option("--project <path>", "Project path override", process.cwd())
     .option("--client-id <id>", "Exact Codex client session ID to bind")
     .option("--pane <pane>", "Explicit tmux pane target, for example %12")
     .action(async (options) => {
       const binding = await detectCurrentTmuxBinding(options.pane);
       if (!binding?.pane) {
-        console.error(chalk.red("No tmux pane detected. Run this inside tmux or pass --pane explicitly."));
+        console.error(chalk.red("✗") + " No tmux pane detected. Run this inside tmux or pass --pane explicitly.");
         process.exit(1);
       }
 
       const current = readCurrentCodexSession(options.project);
       const clientAgentId = options.clientId ?? current?.clientAgentId;
       if (!clientAgentId) {
-        console.error(chalk.red("No Codex client session marker found. Start Codex first or pass --client-id."));
+        console.error(chalk.red("✗") + " No Codex client session marker found. Start Codex first or pass --client-id.");
         process.exit(1);
       }
 
@@ -287,7 +285,7 @@ export function registerCodexCommand(program: Command): void {
       });
 
       if (options.once) {
-        const pending = await service.runOnce();
+        const pending = await service.runOnce().catch((err) => fail(err, options.registryUrl));
         console.log(chalk.cyan(`[Codex Tmux Sidecar] scanned ${pending.length} pending conversation(s)`));
         return;
       }

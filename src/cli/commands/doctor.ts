@@ -43,7 +43,7 @@ interface Check {
 export function registerDoctorCommand(program: Command): void {
   program
     .command("doctor")
-    .description("Diagnose the open-agent-bridge environment (node, PATH, registry, .mcp.json, clients)")
+    .description("Diagnose the oab environment (node, PATH, registry, .mcp.json, clients)")
     .option("--registry-url <url>", "Registry URL", defaultRegistryUrl())
     .option("--json", "Output checks as JSON")
     .action(async (options) => {
@@ -205,9 +205,9 @@ export function registerDoctorCommand(program: Command): void {
         return;
       }
 
-      console.log(chalk.bold("\nopen-agent-bridge doctor\n"));
+      console.log(chalk.bold("\noab doctor\n"));
       for (const c of checks) {
-        const icon = c.ok ? chalk.green("✓") : c.optional ? chalk.yellow("○") : chalk.red("✗");
+        const icon = c.ok ? chalk.green("✓") : c.optional ? chalk.dim("○") : chalk.red("✗");
         console.log(`  ${icon} ${c.name} ${chalk.dim("— " + c.detail)}`);
       }
 
