@@ -34,13 +34,14 @@ const register = (agentId: string, name: string, extra: object = {}) =>
   });
 
 // The only way these tests start the CLI: always aimed at the test registry.
-function run(args: string[], { node = [], onStderr }: { node?: string[]; onStderr?: (child: ChildProcess, text: string) => void } = {}) {
+function run(args: string[], { node = [], onStart, onStderr }: { node?: string[]; onStart?: (child: ChildProcess) => void; onStderr?: (child: ChildProcess, text: string) => void } = {}) {
   return new Promise<{ code: number | null; stdout: string; stderr: string }>((done) => {
-    const child = spawn(process.execPath, [...node, CLI, ...args, "--registry-url", url], {
+    const child = spawn(process.execPath, [...node, CLI, args[0] as string, "--registry-url", url, ...args.slice(1)], {
       cwd: home,
       env: { PATH: process.env["PATH"], HOME: home, XDG_CONFIG_HOME: join(home, ".config") },
       stdio: ["ignore", "pipe", "pipe"],
     });
+    onStart?.(child);
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (d) => { stdout += d; });
@@ -74,6 +75,7 @@ beforeAll(async () => {
       const text: string = rpc.params.message.parts[0].text;
       agentGot.push(text);
       if (text.startsWith("silence")) return;
+      if (text.startsWith("half")) { res.write('{"jsonrpc":'); return; }
       const failed = text.startsWith("fail");
       const result = {
         id: rpc.params.id, history: [],
@@ -167,12 +169,45 @@ describe.concurrent("ask a session", () => {
     const fails = async () => {
       await arrival("q-failed");
       const [message] = await stored("q-failed");
-      await post("/channel/acks", { conversationId: message?.conversationId, messageId: message?.messageId, state: "failed", actorId: "client-on", actorType: "client" });
+      await post("/channel/acks", { conversationId: message?.conversationId, messageId: message?.messageId, state: "failed", actorId: "client-on", actorType: "client", detail: "quota exceeded" });
     };
     const [res] = await Promise.all([run(["ask", "shop", "q-failed", "--json"]), fails()]);
     expect(res.code).toBe(1);
     expect(JSON.parse(res.stdout).status.state).toBe("failed");
-    expect(res.stderr).toMatch(/^✗ shop: .+\n$/);
+    expect(res.stderr).toBe("✗ shop: quota exceeded\n");
+  });
+
+  it("takes an answer of several hundred KB whole", async () => {
+    const long = "line\n".repeat(80_000).trim();
+    const [res] = await Promise.all([run(["ask", "shop", "q-long"]), answer("q-long", long)]);
+    expect(res).toEqual({ code: 0, stdout: `${long}\n`, stderr: "" });
+  });
+
+  describe("when the registry is slow to take the message", () => {
+    // Passes everything on, but keeps the answer to the send.
+    const slow = createServer(async (req, res) => {
+      let body = "";
+      for await (const chunk of req) body += chunk;
+      const got = await fetch(`${url}${req.url}`, { method: req.method, headers: { "Content-Type": "application/json" }, body: body || undefined });
+      if (req.method === "POST") slow.emit("taken");
+      else res.setHeader("Content-Type", "application/json").end(await got.text());
+    });
+    let slowUrl: string;
+    beforeAll(async () => {
+      await new Promise<void>((ready) => slow.listen(0, "127.0.0.1", ready));
+      slowUrl = `http://127.0.0.1:${(slow.address() as AddressInfo).port}`;
+    });
+    afterAll(() => { slow.closeAllConnections(); slow.close(); });
+
+    it("Ctrl-C and the 5 s limit both say it may be there", async () => {
+      const limit = await run(["ask", "shop", "q-slow", "--registry-url", slowUrl]);
+      expect(limit).toMatchObject({ code: 1, stdout: "" });
+      expect(limit.stderr).toContain("The message may have been delivered: check before sending it again");
+      expect(await stored("q-slow")).toHaveLength(1);
+
+      const stopped = run(["ask", "shop", "q-slow-c", "--registry-url", slowUrl], { onStart: (child) => slow.once("taken", () => child.kill("SIGINT")) });
+      expect(await stopped).toEqual({ code: 130, stdout: "", stderr: "The message may have been delivered to the registry\n" });
+    }, 15_000);
   });
 
   it("--json prints the whole task, also when time runs out", async () => {
@@ -217,8 +252,8 @@ describe.concurrent("agents with a URL", () => {
     expect(await run(["ask", "worker", "hi", "--skill", "build"])).toEqual({ code: 0, stdout: "skill build\n", stderr: "" });
   });
 
-  it("ask stops at --timeout", async () => {
-    expect(await run(["ask", "worker", "silence", "--timeout", "0.3"])).toEqual({
+  it.each(["silence", "half an answer"])("ask stops at --timeout with %s", async (text) => {
+    expect(await run(["ask", "worker", text, "--timeout", "0.3"])).toEqual({
       code: 1, stdout: "", stderr: "✗ worker did not answer in 0.3s\n  The message was already sent\n",
     });
   });

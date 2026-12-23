@@ -39,15 +39,16 @@ export function registerAskCommand(program: Command): void {
         if (!session && seconds > MAX_AGENT_TIMEOUT_S) refuse(`--timeout can be up to ${MAX_AGENT_TIMEOUT_S} for ${entry.name}, an agent that answers in the same request`);
 
         const to = session ? (bridgeFor(entry, await registry.listAgents()) ?? entry) : entry;
-        const sent = session ? await registry.sendToSession(to.agentId, message) : undefined;
-
-        const alreadySent = sent ? `The message was already delivered to the registry. Task: ${sent.id}` : "The message was already sent";
+        // Set before sending: Ctrl-C can come while the registry takes the message.
+        let alreadySent = session ? "The message may have been delivered to the registry" : "The message was already sent";
         const onInterrupt = () => {
           if (process.stderr.isTTY) process.stderr.write("\r\x1b[K"); // the progress line
           console.error(alreadySent);
           process.exit(130);
         };
         process.once("SIGINT", onInterrupt);
+        const sent = session ? await registry.sendToSession(to.agentId, message) : undefined;
+        if (sent) alreadySent = `The message was already delivered to the registry. Task: ${sent.id}`;
         if (sent && !isConnected(to)) {
           console.error(`${chalk.yellow("⚠")} ${entry.name} is not connected right now. It will see the message when it reconnects`);
         }

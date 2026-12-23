@@ -144,6 +144,10 @@ export class RegistryClient {
         parts: [{ kind: "text", text }],
         metadata: { sender: "oab CLI", expectsResponse: options.expectsResponse ?? true },
       },
+    }).catch((err) => {
+      if (!(err instanceof RegistryError) || err.kind !== "timeout") throw err;
+      // The request got there; only its answer is missing. Sending again could start a second turn.
+      throw new RegistryError("timeout", `${err.message}. The message may have been delivered: check before sending it again`);
     });
   }
 

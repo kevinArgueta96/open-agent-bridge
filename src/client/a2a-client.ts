@@ -50,19 +50,18 @@ export class A2AClient {
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
-    let res: Response;
+    let response: JsonRpcResponse;
     try {
-      res = await fetch(this.baseUrl, {
+      const res = await fetch(this.baseUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(request),
         signal: controller.signal,
       });
+      response = (await res.json()) as JsonRpcResponse; // the limit covers the body too
     } finally {
       clearTimeout(timer);
     }
-
-    const response = (await res.json()) as JsonRpcResponse;
 
     if (isJsonRpcError(response)) {
       throw new Error(`RPC Error ${response.error.code}: ${response.error.message}`);
