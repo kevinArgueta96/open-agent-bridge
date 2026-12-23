@@ -33,7 +33,7 @@ export async function resolveTarget(registry: RegistryClient, target: string): P
 
 /** Text of a finished task: the answer, or the reason it failed. */
 export function taskText(task: Task): string {
-  const parts = task.artifacts[0]?.parts ?? task.status.message?.parts ?? [];
+  const parts = task.artifacts?.[0]?.parts ?? task.status.message?.parts ?? [];
   return parts.map((p) => (p.type === "text" ? p.text : p.type === "data" ? JSON.stringify(p.data, null, 2) : "")).filter(Boolean).join("\n");
 }
 

@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { resolveTarget, taskText, waitForReply } from "../cli/lib/messages.js";
 import { RegistryClient } from "../client/registry-client.js";
 import { RegistryServer } from "../registry/server.js";
+import type { Task } from "../types/a2a.js";
 
 // The registry keeps its SQLite under $HOME: never the real one.
 const realHome = process.env["HOME"];
@@ -92,5 +93,12 @@ describe("messages to a session", () => {
 
   it("turns a gateway error, which comes with HTTP 200, into an error", async () => {
     await expect(registry.sendToSession("agent-5", "hi")).rejects.toMatchObject({ kind: "failed", message: "No such session" });
+  });
+});
+
+describe("taskText", () => {
+  it("reads the reason of a task that brings no artifacts, as other A2A servers send it", () => {
+    const task = { id: "t", status: { state: "failed", message: { role: "agent", parts: [{ type: "text", text: "no disk" }] } } };
+    expect(taskText(task as unknown as Task)).toBe("no disk");
   });
 });
