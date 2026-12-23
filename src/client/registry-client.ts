@@ -2,9 +2,35 @@
 import type { RegistryEntry, AgentListFilter } from "../types/messages.js";
 import { defaultRegistryUrl, registryFetch } from "./remote-config.js";
 
+export type RegistryErrorKind = "down" | "unauthorized" | "not-found" | "failed";
+
+/** Why a registry request failed, so callers stop reporting every error as "down". */
+export class RegistryError extends Error {
+  constructor(readonly kind: RegistryErrorKind, message: string) {
+    super(message);
+    this.name = "RegistryError";
+  }
+}
+
+const REQUEST_TIMEOUT_MS = 5_000;
 
 export class RegistryClient {
   constructor(private readonly registryUrl = defaultRegistryUrl()) {}
+
+  /** Bounded here and not in registryFetch, which also carries long-lived streams. */
+  private async request(path: string, init: RequestInit = {}): Promise<Response> {
+    let res: Response;
+    try {
+      res = await registryFetch(`${this.registryUrl}${path}`, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+    } catch (err) {
+      const why = (err as Error).name === "TimeoutError" ? "did not answer in time" : "is not reachable";
+      throw new RegistryError("down", `Registry ${why}: ${this.registryUrl}`);
+    }
+    if (res.status === 401) {
+      throw new RegistryError("unauthorized", `Registry rejected this machine's token: ${this.registryUrl}`);
+    }
+    return res;
+  }
 
   async listAgents(filter?: AgentListFilter): Promise<RegistryEntry[]> {
     const params = new URLSearchParams();
@@ -12,23 +38,23 @@ export class RegistryClient {
     if (filter?.project) params.set("project", filter.project);
     if (filter?.healthy !== undefined) params.set("healthy", String(filter.healthy));
 
-    const url = `${this.registryUrl}/agents${params.size > 0 ? `?${params}` : ""}`;
-    const res = await registryFetch(url);
-    if (!res.ok) throw new Error(`Registry error: ${res.status}`);
+    const res = await this.request(`/agents${params.size > 0 ? `?${params}` : ""}`);
+    if (!res.ok) throw new RegistryError("failed", `Registry error: ${res.status}`);
     return res.json() as Promise<RegistryEntry[]>;
   }
 
   async getAgent(agentId: string): Promise<RegistryEntry> {
-    const res = await registryFetch(`${this.registryUrl}/agents/${agentId}`);
-    if (!res.ok) throw new Error(`Agent not found: ${agentId}`);
+    const res = await this.request(`/agents/${encodeURIComponent(agentId)}`);
+    if (res.status === 404) throw new RegistryError("not-found", `Agent not found: ${agentId}`);
+    if (!res.ok) throw new RegistryError("failed", `Registry error: ${res.status}`);
     return res.json() as Promise<RegistryEntry>;
   }
 
   async deregister(agentId: string): Promise<boolean> {
-    const res = await registryFetch(`${this.registryUrl}/agents/${encodeURIComponent(agentId)}`, {
+    const res = await this.request(`/agents/${encodeURIComponent(agentId)}`, {
       method: "DELETE",
     });
-    if (!res.ok) throw new Error(`Registry error: ${res.status}`);
+    if (!res.ok) throw new RegistryError("failed", `Registry error: ${res.status}`);
     const body = await res.json() as { removed: boolean };
     return body.removed;
   }
@@ -63,24 +89,28 @@ export class RegistryClient {
   }
 
   async health(): Promise<{ status: string; agents: number }> {
-    const res = await registryFetch(`${this.registryUrl}/health`);
-    return res.json() as Promise<{ status: string; agents: number }>;
+    const res = await this.request("/health");
+    const body = (await res.json().catch(() => null)) as { status: string; agents: number } | null;
+    if (!res.ok || body?.status !== "ok") {
+      throw new RegistryError("failed", `Something that is not a registry answers at ${this.registryUrl}`);
+    }
+    return body;
   }
 
   async suppressChannelConversation(conversationId: string): Promise<boolean> {
-    const res = await registryFetch(`${this.registryUrl}/channel/conversations/${encodeURIComponent(conversationId)}/suppress`, {
+    const res = await this.request(`/channel/conversations/${encodeURIComponent(conversationId)}/suppress`, {
       method: "POST",
     });
-    if (!res.ok) throw new Error(`Failed to suppress conversation: ${res.status}`);
+    if (!res.ok) throw new RegistryError("failed", `Failed to suppress conversation: ${res.status}`);
     const body = await res.json() as { suppressed: boolean };
     return body.suppressed;
   }
 
   async reviveChannelConversation(conversationId: string): Promise<boolean> {
-    const res = await registryFetch(`${this.registryUrl}/channel/conversations/${encodeURIComponent(conversationId)}/suppress`, {
+    const res = await this.request(`/channel/conversations/${encodeURIComponent(conversationId)}/suppress`, {
       method: "DELETE",
     });
-    if (!res.ok) throw new Error(`Failed to revive conversation: ${res.status}`);
+    if (!res.ok) throw new RegistryError("failed", `Failed to revive conversation: ${res.status}`);
     const body = await res.json() as { revived: boolean };
     return body.revived;
   }
@@ -88,16 +118,15 @@ export class RegistryClient {
   async listChannelConversations(options?: { pendingOnly?: boolean }): Promise<import("../types/messages.js").ChannelConversationListEntry[]> {
     const params = new URLSearchParams();
     if (options?.pendingOnly) params.set("pending", "true");
-    const url = `${this.registryUrl}/channel/conversations${params.size > 0 ? `?${params}` : ""}`;
-    const res = await registryFetch(url);
-    if (!res.ok) throw new Error(`Registry error: ${res.status}`);
+    const res = await this.request(`/channel/conversations${params.size > 0 ? `?${params}` : ""}`);
+    if (!res.ok) throw new RegistryError("failed", `Registry error: ${res.status}`);
     return res.json() as Promise<import("../types/messages.js").ChannelConversationListEntry[]>;
   }
 
   async getChannelConversation(conversationId: string): Promise<import("../types/messages.js").ChannelConversationSnapshot | undefined> {
-    const res = await registryFetch(`${this.registryUrl}/channel/conversations/${encodeURIComponent(conversationId)}`);
+    const res = await this.request(`/channel/conversations/${encodeURIComponent(conversationId)}`);
     if (res.status === 404) return undefined;
-    if (!res.ok) throw new Error(`Registry error: ${res.status}`);
+    if (!res.ok) throw new RegistryError("failed", `Registry error: ${res.status}`);
     return res.json() as Promise<import("../types/messages.js").ChannelConversationSnapshot>;
   }
 
