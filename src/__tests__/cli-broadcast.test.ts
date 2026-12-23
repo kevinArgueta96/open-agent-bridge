@@ -48,6 +48,9 @@ async function register(agentId: string, name: string, entryType: "client" | "ag
   expect(res.ok).toBe(true);
 }
 
+// These sessions are registered but have no socket.
+const OFFLINE = "sent, but it is not connected: it will see it when it reconnects";
+
 const freePort = () =>
   new Promise<number>((done) => {
     const probe = createServer().listen(0, "127.0.0.1", () => {
@@ -113,8 +116,8 @@ describe("oab broadcast", () => {
     const { code, stdout, stderr } = await broadcast("all good");
     expect({ code, stderr }).toEqual({ code: 0, stderr: "" });
     expect(stdout.trimEnd().split("\n").sort()).toEqual([
-      `✓ shop (${SESSIONS[1]})  sent`,
-      `✓ shop (${SESSIONS[0]})  sent`,
+      `✓ shop (${SESSIONS[1]})  ${OFFLINE}`,
+      `✓ shop (${SESSIONS[0]})  ${OFFLINE}`,
       "✓ worker (agent-ok)  answered",
     ]);
   });
@@ -129,7 +132,7 @@ describe("oab broadcast", () => {
     for (const id of ["client-codex-inner", "client-codex-bridge", "client-dashboard-ui"]) await fetch(`${url}/agents/${id}`, { method: "DELETE" });
 
     expect(stdout.trimEnd().split("\n")).toHaveLength(4);
-    expect(stdout).toContain("✓ cx (client-codex-inner)  sent"); // the one `oab list` shows
+    expect(stdout).toContain(`✓ cx (client-codex-inner)  ${OFFLINE}`); // the one `oab list` shows
     expect((await inbox("client-codex-bridge")).map((m) => m.content)).toEqual(["just once"]);
     expect(await inbox("client-codex-inner")).toEqual([]);
     expect(await inbox("client-dashboard-ui")).toEqual([]);
@@ -150,8 +153,8 @@ describe("oab broadcast", () => {
       const lines = stdout.trimEnd().split("\n");
       expect(lines).toHaveLength(6);
       expect(lines).toEqual(expect.arrayContaining([
-        `✓ shop (${SESSIONS[0]})  sent`,
-        `✓ shop (${SESSIONS[1]})  sent`,
+        `✓ shop (${SESSIONS[0]})  ${OFFLINE}`,
+        `✓ shop (${SESSIONS[1]})  ${OFFLINE}`,
         "✓ worker (agent-ok)  answered",
         "✗ broken (agent-failing)  skill not found try another",
         "✗ odd (agent-odd)  The answer is not an A2A task",

@@ -430,7 +430,7 @@ oab ask web-app "¿Qué endpoint crea un pago?"
 
 - A stdout solo va la respuesta. El avance (solo en una terminal), los avisos y los errores van a stderr.
 - Si la sesión no está conectada, primero aparece un aviso. Verá el mensaje cuando se reconecte.
-- Si la respuesta no llega a tiempo, se muestra `✗ <name> did not answer in <n>s` y el id de la tarea. El mensaje ya fue entregado al registry.
+- Si la respuesta no llega a tiempo, se muestra `✗ <name> did not answer in <n>s` y el id de la tarea. El mensaje ya fue entregado: reenviarlo inicia otro turno, y `oab` no puede mostrar una respuesta posterior.
 - Ctrl-C corta la espera, no el mensaje: ya se envió.
 - A un agente de `oab start` se le llama directo por HTTP. `--timeout` también aplica, hasta 300 segundos.
 

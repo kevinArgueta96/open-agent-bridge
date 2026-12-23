@@ -5,7 +5,7 @@ import { RegistryClient } from "../../client/registry-client.js";
 import { A2AClient } from "../../client/a2a-client.js";
 import { defaultRegistryUrl } from "../../client/remote-config.js";
 import { bridgeFor } from "../../types/messages.js";
-import { fail, reportError } from "../lib/errors.js";
+import { fail, reasonOf, reportError } from "../lib/errors.js";
 import { isConnected, isSession, resolveTarget, taskText, waitForReply, withProgress } from "../lib/messages.js";
 
 // Node fires a longer timer at once, which would give up right after sending.
@@ -27,7 +27,8 @@ export function registerAskCommand(program: Command): void {
       const seconds = Number(options.timeout);
       // Everything is checked before sending: a sent message starts a turn,
       // which costs tokens and cannot be cancelled.
-      if (!(seconds > 0 && seconds <= MAX_TIMEOUT_S)) refuse(`--timeout must be a number of seconds greater than 0 and up to ${MAX_TIMEOUT_S}`);
+      if (!(seconds > 0)) refuse("--timeout must be a number of seconds greater than 0");
+      if (seconds > MAX_TIMEOUT_S) refuse(`--timeout can be up to ${MAX_TIMEOUT_S} seconds`);
       if (!message.trim()) refuse("The message is empty");
 
       try {
@@ -48,7 +49,7 @@ export function registerAskCommand(program: Command): void {
         };
         process.once("SIGINT", onInterrupt);
         const sent = session ? await registry.sendToSession(to.agentId, message) : undefined;
-        if (sent) alreadySent = `The message was already delivered to the registry. Task: ${sent.id}`;
+        if (sent) alreadySent = `The message was already delivered: sending it again starts another turn. A later answer will not show here. Task: ${sent.id}`;
         if (sent && !isConnected(to)) {
           console.error(`${chalk.yellow("⚠")} ${entry.name} is not connected right now. It will see the message when it reconnects`);
         }
@@ -67,7 +68,7 @@ export function registerAskCommand(program: Command): void {
           .catch((err: Error & { cause?: { code?: string } }) => {
             // The agent ran out of time: by our limit, or by fetch's own at 300 s.
             if (!sent && (err.name === "AbortError" || err.cause?.code === "UND_ERR_HEADERS_TIMEOUT")) return undefined;
-            reportError(sent ? err : new Error(`${entry.name}: ${err.message}`), options.registryUrl);
+            reportError(sent ? err : new Error(`${entry.name}: ${reasonOf(err)}`), options.registryUrl);
             // Names repeat, so say exactly which agent failed.
             console.error(chalk.dim(`  ${sent ? alreadySent : `${entry.agentId}  ${entry.url}`}`));
             process.exit(1);
@@ -81,6 +82,10 @@ export function registerAskCommand(program: Command): void {
           process.exitCode = 1;
         } else if (!task || (sent && state !== "completed")) {
           console.error(`${chalk.red("✗")} ${entry.name} did not answer in ${seconds}s`);
+          if (sent && isConnected(to)) {
+            const now = await registry.listAgents().catch(() => [to]);
+            if (!now.some((a) => a.agentId === to.agentId && isConnected(a))) console.error(`${chalk.yellow("⚠")} ${entry.name} closed or lost its connection while waiting`);
+          }
           console.error(chalk.dim(`  ${alreadySent}`));
           process.exitCode = 1;
         } else if (!options.json) {

@@ -6,14 +6,8 @@ import { A2AClient } from "../../client/a2a-client.js";
 import { defaultRegistryUrl } from "../../client/remote-config.js";
 import type { Task } from "../../types/a2a.js";
 import { bridgeFor, type RegistryEntry } from "../../types/messages.js";
-import { fail } from "../lib/errors.js";
-import { isSession, taskText, withProgress, writable } from "../lib/messages.js";
-
-/** `fetch` only says "fetch failed"; what went wrong is in its cause. */
-function reasonOf(err: unknown): string {
-  const { message, cause } = err as Error & { cause?: { message?: string; code?: string } };
-  return cause?.message || cause?.code || message || String(err);
-}
+import { fail, reasonOf } from "../lib/errors.js";
+import { isConnected, isSession, taskText, withProgress, writable } from "../lib/messages.js";
 
 export function registerBroadcastCommand(program: Command): void {
   program
@@ -53,7 +47,7 @@ export function registerBroadcastCommand(program: Command): void {
             const icon = error === undefined ? chalk.green("✓") : chalk.red("✗");
             // One line per target, also when the reason has several, and as soon as
             // it is known: a slow agent must not hide who already got the message.
-            const outcome = error?.replace(/\s+/g, " ").trim() ?? (isSession(agent) ? "sent" : "answered");
+            const outcome = error?.replace(/\s+/g, " ").trim() ?? (!isSession(agent) ? "answered" : isConnected(all.find((a) => a.agentId === to) ?? agent) ? "sent" : "sent, but it is not connected: it will see it when it reconnects");
             if (process.stderr.isTTY) process.stderr.write("\r\x1b[K"); // the progress line
             console.log(`${icon} ${chalk.cyan(agent.name)} (${agent.agentId})  ${outcome}`);
           }

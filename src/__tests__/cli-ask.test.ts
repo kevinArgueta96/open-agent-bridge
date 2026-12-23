@@ -121,7 +121,7 @@ afterAll(async () => {
 
 const DELEGATING = "Delegating to worker (build)...\n";
 const OFFLINE = "⚠ blog is not connected right now. It will see the message when it reconnects\n";
-const delivered = (id?: string) => `The message was already delivered to the registry. Task: ${id}\n`;
+const delivered = (id?: string) => `The message was already delivered: sending it again starts another turn. A later answer will not show here. Task: ${id}\n`;
 
 describe.concurrent("ask a session", () => {
   it("prints only the answer", async () => {
@@ -144,6 +144,18 @@ describe.concurrent("ask a session", () => {
     const res = await run(["ask", "shop", "q-late", "--timeout", "0.3"]);
     const [message] = await stored("q-late");
     expect(res).toEqual({ code: 1, stdout: "", stderr: `✗ shop did not answer in 0.3s\n  ${delivered(message?.messageId)}` });
+  });
+
+  it("says that the session went away while it waited", async () => {
+    await register("client-leaving", "leaving");
+    const leaving = new WebSocket(`${url.replace("http", "ws")}/ws`);
+    await new Promise((open) => leaving.once("open", open));
+    const identified = new Promise<void>((done) => leaving.on("message", (raw) => { if (JSON.parse(String(raw)).type === "identified") done(); }));
+    leaving.send(JSON.stringify({ type: "identify", agentId: "client-leaving" }));
+    await identified;
+    const [res] = await Promise.all([run(["ask", "leaving", "q-leaving", "--timeout", "1"]), arrival("q-leaving").then(() => leaving.terminate())]);
+    expect(res).toMatchObject({ code: 1, stdout: "" });
+    expect(res.stderr).toContain("✗ leaving did not answer in 1s\n⚠ leaving closed or lost its connection while waiting\n");
   });
 
   it("--no-wait prints only the task id on stdout", async () => {
@@ -229,11 +241,11 @@ describe.concurrent("ask sends nothing when", () => {
     ["the timeout is zero", ["shop", "x-zero", "--timeout", "0"], /--timeout must be/],
     ["the timeout is negative", ["shop", "x-neg", "--timeout", "-1"], /--timeout must be/],
     ["the timeout is not a number", ["shop", "x-nan", "--timeout", "5s"], /--timeout must be/],
-    ["the timeout overflows a timer", ["worker", "x-big", "--timeout", "2147484"], /--timeout must be/],
+    ["the timeout overflows a timer", ["worker", "x-big", "--timeout", "2147484"], /--timeout can be up to 2147483 seconds/],
     ["the timeout is more than an agent can take", ["worker", "x-long", "--timeout", "301"], /--timeout can be up to 300 for worker/],
     ["--skill goes to a session", ["shop", "x-skill", "--skill", "build"], /--skill only works with agents/],
     ["--no-wait goes to an agent", ["worker", "x-nowait", "--no-wait"], /--no-wait only works with sessions/],
-    ["the name is ambiguous", ["twin", "x-twin"], /matches 2 agents[\s\S]*client-twin-1[\s\S]*client-twin-2/],
+    ["the name is ambiguous", ["twin", "x-twin"], /matches 2 agents[\s\S]*client-twin-1  twin  \/w\/client-twin-1\n[\s\S]*client-twin-2/],
     ["the agent does not exist", ["nope", "x-nope"], /Agent "nope" not found/],
     ["--relay is used, which is gone", ["shop", "x-relay", "--relay"], /unknown option '--relay'/],
     ["--stream is used, which is gone", ["shop", "x-stream", "--stream"], /unknown option '--stream'/],

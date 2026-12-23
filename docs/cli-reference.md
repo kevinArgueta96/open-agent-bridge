@@ -430,7 +430,7 @@ oab ask web-app "Which endpoint creates a payment?"
 
 - Only the answer goes to stdout. Progress (shown in a terminal only), warnings and errors go to stderr.
 - If the session is not connected, you get a warning first. It sees the message when it reconnects.
-- If no answer arrives in time, you get `✗ <name> did not answer in <n>s` and the task id. The message was already delivered to the registry.
+- If no answer arrives in time, you get `✗ <name> did not answer in <n>s` and the task id. The message was already delivered: sending it again starts another turn, and `oab` cannot show a later answer.
 - Ctrl-C stops the wait, not the message: it was already sent.
 - An `oab start` agent is called directly over HTTP. `--timeout` applies to it too, up to 300 seconds.
 

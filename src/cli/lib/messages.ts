@@ -33,7 +33,7 @@ export async function resolveTarget(registry: RegistryClient, target: string): P
   ].find((found) => found.length > 0);
   if (!matches) throw new Error(`Agent "${target}" not found`);
   if (matches.length > 1) {
-    const list = matches.map((a) => `\n  ${a.agentId}  ${a.name}`).join("");
+    const list = matches.map((a) => `\n  ${a.agentId}  ${a.name}  ${a.projectPath}`).join("");
     throw new Error(`"${target}" matches ${matches.length} agents. Use the ID of one:${list}`);
   }
   return matches[0] as RegistryEntry;

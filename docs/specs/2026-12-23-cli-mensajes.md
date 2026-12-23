@@ -18,7 +18,7 @@ La parte común está en `src/cli/lib/messages.ts` y en `RegistryClient` (`sendT
 | Caso | stdout | stderr | Código |
 |---|---|---|---|
 | La sesión contesta | la respuesta | avance | 0 |
-| No contesta en `--timeout <seconds>` (300 por defecto) | vacío | `✗ <name> did not answer in <n>s`, que el mensaje ya fue entregado al registry y el id de la tarea | 1 |
+| No contesta en `--timeout <seconds>` (300 por defecto) | vacío | `✗ <name> did not answer in <n>s`, que el mensaje ya fue entregado, que reenviarlo abre otro turno y el id de la tarea; y si la sesión se cerró mientras tanto | 1 |
 | Sesión sin conexión ahora | igual que arriba | además, antes de esperar: `⚠ <name> is not connected right now. It will see the message when it reconnects` | según responda |
 | `--no-wait` | id de la tarea | el mismo aviso si la sesión no está conectada | 0 |
 | Ctrl-C mientras espera | vacío | que el mensaje ya se envió | 130 |
@@ -37,7 +37,7 @@ La parte común está en `src/cli/lib/messages.ts` y en `RegistryClient` (`sendT
 - A los agentes, como hoy: espera la tarea.
 - Un solo mensaje por sesión: si tiene puente (Codex, OpenCode), va por él, igual que en `ask`. El dashboard no cuenta. Llega a todas las identidades.
 - Cada línea sale apenas se conoce: un agente lento no oculta a los demás.
-- Una línea por destino, con nombre e ID completo: `✓ <name> (<id>)  sent` para sesiones y `answered` para agentes; `✗ <name> (<id>)  <motivo>` si falló o si la tarea terminó en `failed`.
+- Una línea por destino, con nombre e ID completo: `✓ <name> (<id>)  sent` para sesiones (con un aviso si no está conectada) y `answered` para agentes; `✗ <name> (<id>)  <motivo>` si falló o si la tarea terminó en `failed`.
 - Código 1 si falló alguno. Un fallo no frena a los demás.
 - `--json` conserva los campos actuales (`agent`, `agentId`, `status`, `result`, `error`).
 - Un mensaje vacío da error sin enviar.

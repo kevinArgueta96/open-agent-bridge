@@ -4,7 +4,7 @@ import chalk from "chalk";
 import { RegistryClient } from "../../client/registry-client.js";
 import { A2AClient } from "../../client/a2a-client.js";
 import { defaultRegistryUrl } from "../../client/remote-config.js";
-import { fail } from "../lib/errors.js";
+import { fail, reasonOf } from "../lib/errors.js";
 import { taskText, withProgress } from "../lib/messages.js";
 
 export function registerDelegateCommand(program: Command): void {
@@ -31,7 +31,7 @@ export function registerDelegateCommand(program: Command): void {
         const task = await withProgress(`Waiting for ${target.name}`, client.sendTask({
           message: { role: "user", parts: [{ type: "text", text: message }] },
           metadata: { skillId },
-        })).catch((err) => fail(new Error(`${target.name}: ${err instanceof Error ? err.message : String(err)}`), options.registryUrl));
+        })).catch((err) => fail(new Error(`${target.name}: ${reasonOf(err)}`), options.registryUrl));
 
         if (options.json) console.log(JSON.stringify(task, null, 2));
         if (task.status.state === "failed") {
