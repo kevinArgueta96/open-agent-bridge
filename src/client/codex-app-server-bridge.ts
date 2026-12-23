@@ -561,6 +561,7 @@ export class CodexAppServerBridge extends EventEmitter {
   // ── Message injection ───────────────────────────────────────────────────────
 
   private enqueueOrInject(message: ChannelMessage): void {
+    if (message.kind === "presence") return; // "X is now connected" is not worth a turn
     if (this.pendingQueue.some((item) => item.message.messageId === message.messageId)) {
       console.error(`[Bridge] Skipping already-queued ${message.messageId}`);
       return;

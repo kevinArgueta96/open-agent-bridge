@@ -144,14 +144,61 @@ async function setup(ctx: any): Promise<() => void> {
 
 // biome-ignore lint/suspicious/noExplicitAny: OpenCode's plugin input is not a dependency here
 async function server(ctx: any) {
+  const directory: string = ctx.directory ?? process.cwd();
+  const sessions = ctx.client.session;
   let active: string | undefined;
-  await listenHostInbox(ctx.directory ?? process.cwd(), async (text) => {
+
+  /** The session in use, if it still exists; a subagent's leads up to the user's. */
+  async function activeHere(): Promise<string | undefined> {
     let id = active;
-    if (!id) {
-      const sessions = await ctx.client.session.list().catch(() => []);
-      id = Array.isArray(sessions) ? sessions[sessions.length - 1]?.id : undefined;
+    while (id) {
+      // An error (the session was deleted) leaves `data` undefined.
+      const info: { parentID?: string } | undefined = (await sessions.get({ path: { id } })).data;
+      if (!info) return undefined;
+      if (!info.parentID) return id;
+      id = info.parentID;
     }
-    if (id) await ctx.client.session.prompt_async({ id, parts: [{ type: "text", text }], noReply: false }).catch(() => {});
+    return undefined;
+  }
+
+  /** The project's most recently used session, for when no event has named a live one. */
+  async function latestHere(): Promise<string | undefined> {
+    const { data } = await sessions.list({ throwOnError: true });
+    return (data as Array<{ id: string; directory: string; parentID?: string; time: { updated: number } }>)
+      .filter((s) => s.directory === directory && !s.parentID) // a child session is a subagent's
+      .sort((a, b) => b.time.updated - a.time.updated)[0]?.id;
+  }
+
+  /** The agent and model the user last picked there. Left out, OpenCode 1 runs the
+   *  turn as its default agent: a peer could write files in a read-only `plan` session. */
+  async function modeOf(id: string): Promise<{ agent?: string; model?: { providerID: string; modelID: string } }> {
+    const { data } = await sessions.messages({ path: { id }, throwOnError: true });
+    // biome-ignore lint/suspicious/noExplicitAny: the SDK's Message type is not a dependency here
+    const last = (data as any[]).filter((m) => m.info.role === "user").at(-1)?.info;
+    if (!last) return {};
+    return { agent: last.agent, model: last.model && { providerID: last.model.providerID, modelID: last.model.modelID } };
+  }
+
+  async function deliver(text: string): Promise<void> {
+    try {
+      // The adapter has already acked the message, so it must not be dropped:
+      // with no session at all, open one (OpenCode 2 does the same above).
+      const id =
+        (await activeHere()) ??
+        (await latestHere()) ??
+        (await sessions.create({ body: { title: "open-agent-bridge" }, throwOnError: true })).data.id;
+      // OpenCode 1 hands plugins the SDK's v1 client: { path, body }, not v2's flat
+      // { sessionID, parts }. Without throwOnError it returns errors instead of throwing.
+      await sessions.promptAsync({ path: { id }, body: { ...(await modeOf(id)), parts: [{ type: "text", text }] }, throwOnError: true });
+    } catch (err) {
+      console.error(`[open-agent-bridge] could not deliver a channel message: ${err instanceof Error ? err : JSON.stringify(err)}`);
+    }
+  }
+
+  // One at a time: two messages finding no session would each open their own.
+  let queue = Promise.resolve();
+  await listenHostInbox(directory, (text) => {
+    queue = queue.then(() => deliver(text));
   });
   return {
     // biome-ignore lint/suspicious/noExplicitAny: OpenCode's Config type is not a dependency here
@@ -159,7 +206,9 @@ async function server(ctx: any) {
       cfg.mcp ??= {};
       cfg.mcp["open-agent-bridge"] ??= { ...MCP_ENTRY, enabled: true };
     },
-    async event(input: { event: unknown }) {
+    async event(input: { event: { type?: string; properties?: unknown } }) {
+      // Renaming or deleting a session is not working in it.
+      if (input.event.type === "session.updated" || input.event.type === "session.deleted") return;
       active = sessionOf(input.event) ?? active;
     },
   };

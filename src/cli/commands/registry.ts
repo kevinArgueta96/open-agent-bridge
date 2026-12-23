@@ -5,7 +5,7 @@ import type { Command } from "commander";
 import chalk from "chalk";
 import { RegistryServer } from "../../registry/server.js";
 import { RegistryClient } from "../../client/registry-client.js";
-import { startDaemon, stopDaemon, DEFAULT_REGISTRY_PORT } from "../lib/runtime.js";
+import { isRegistryUp, startDaemon, stopDaemon, DEFAULT_REGISTRY_PORT } from "../lib/runtime.js";
 import { defaultRegistryUrl } from "../../client/remote-config.js";
 
 export function registerRegistryCommand(program: Command): void {
@@ -16,7 +16,7 @@ export function registerRegistryCommand(program: Command): void {
     .description("Start the registry server on :4999 (foreground, or --daemon for background)")
     .option("-p, --port <number>", "Port (default: 4999)", parseInt)
     .option("-d, --daemon", "Run detached in the background and return immediately")
-    .option("--host <address>", "Address to bind (default: localhost). Any other address requires a token")
+    .option("--host <address>", "Address to bind (default: 127.0.0.1). Any other address requires a token")
     .option("--public-url <url>", "URL other machines reach this registry at (used in A2A agent cards)")
     .option("--token-file <path>", "File holding the shared token clients must present (or set AGENT_BRIDGE_TOKEN)")
     .action(async (options) => {
@@ -44,6 +44,8 @@ export function registerRegistryCommand(program: Command): void {
 
       let server: RegistryServer;
       try {
+        // Binding is not proof: a registry from an older version may hold ::1 on this port.
+        if (await isRegistryUp(`http://localhost:${port}`)) throw new Error(`A registry is already running on http://localhost:${port}`);
         server = new RegistryServer(port, { host, token, publicUrl: options.publicUrl });
         await server.start();
       } catch (err) {

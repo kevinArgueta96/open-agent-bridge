@@ -84,7 +84,7 @@ El LLM llama a `message_client_session({ clientId, message, ... })`. El handler 
 `resolveClientSession()` consulta `RegistryClient.listAgents()` (HTTP `GET /agents`) y filtra `entryType === "client"`. Orden de resolución:
 
 1. **Coincidencia exacta de `clientId`** (lo más confiable).
-2. Fallback por el prefijo del nombre de cliente extraído de un `clientId` viejo (cubre los reinicios del cliente).
+2. Un prefijo de `clientId` que coincide con una sola sesión. Lo demás es un error: nunca adivina un nombre parecido ni resuelve al propio remitente.
 3. Búsqueda por los participantes del `conversationId` si no se pasó `clientId` / `project`.
 4. Coincidencia de `project` como subcadena de `projectName` / `projectPath`.
 5. Filtro opcional por `clientType` (`claude-code` | `opencode` | `codex` | `antigravity`).
