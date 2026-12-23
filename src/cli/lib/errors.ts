@@ -15,10 +15,15 @@ export function describeError(err: unknown, registryUrl: string): { message: str
   return { message: err.message };
 }
 
-/** Print the error (and what to do about it), then exit 1. */
-export function fail(err: unknown, registryUrl: string): never {
+/** Print the error and what to do about it, for commands that go on afterwards. */
+export function reportError(err: unknown, registryUrl: string, print: (line: string) => void = console.error): void {
   const { message, hint } = describeError(err, registryUrl);
-  console.error(`${chalk.red("✗")} ${message}`);
-  if (hint) console.error(chalk.dim(`  ${hint}`));
+  print(`${chalk.red("✗")} ${message}`);
+  if (hint) print(chalk.dim(`  ${hint}`));
+}
+
+/** Print the error, then exit 1. */
+export function fail(err: unknown, registryUrl: string): never {
+  reportError(err, registryUrl);
   process.exit(1);
 }

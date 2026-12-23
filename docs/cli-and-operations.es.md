@@ -4,7 +4,7 @@
 
 ## Resumen
 
-La CLI pública se registra en [`src/cli/index.ts`](../src/cli/index.ts) y se distribuye bajo los binarios `open-agent-bridge` y su alias corto `oab`.
+La CLI pública se registra en [`src/cli/program.ts`](../src/cli/program.ts) y se distribuye bajo los binarios `open-agent-bridge` y su alias corto `oab`.
 
 En desarrollo, los ejemplos de este documento usan:
 

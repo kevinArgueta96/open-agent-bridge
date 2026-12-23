@@ -7,7 +7,7 @@ import { RegistryServer } from "../../registry/server.js";
 import { RegistryClient } from "../../client/registry-client.js";
 import { isRegistryUp, startDaemon, stopDaemon, DEFAULT_REGISTRY_PORT } from "../lib/runtime.js";
 import { defaultRegistryUrl } from "../../client/remote-config.js";
-import { reportError } from "../lib/report.js";
+import { reportError } from "../lib/errors.js";
 
 export function registerRegistryCommand(program: Command): void {
   const registry = program.command("registry").description("Manage the agent registry");
@@ -71,7 +71,7 @@ export function registerRegistryCommand(program: Command): void {
       } else if (res.reason === "not-running") {
         console.log(chalk.dim(`Registry was not running on port ${options.port ?? DEFAULT_REGISTRY_PORT}`) + (options.port ? "" : chalk.dim("  (another port? pass --port)")));
       } else if (res.reason === "stale-pid-cleared") {
-        console.log(chalk.yellow("⚠") + " Cleared a stale PID file (process was already gone)");
+        console.log(chalk.yellow("⚠") + ` Cleared a stale PID file (pid ${res.pid} is not the registry)`);
       } else {
         console.log(chalk.yellow("⚠") + " A registry is running but was not started as a daemon here — stop it where it was launched.");
       }

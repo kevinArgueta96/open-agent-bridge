@@ -12,7 +12,7 @@ import {
   writeRemoteConfig,
 } from "../../client/remote-config.js";
 import { RegistryClient } from "../../client/registry-client.js";
-import { reportError } from "../lib/report.js";
+import { reportError } from "../lib/errors.js";
 
 /** "ok" | "unauthorized" | "down" — /agents needs the token, /health does not. */
 export async function probeRegistry(registryUrl: string): Promise<"ok" | "unauthorized" | "down"> {

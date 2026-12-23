@@ -114,7 +114,7 @@ export function registerAntigravityCommand(program: Command): void {
   // live conversation) and the skill.
   antigravity
     .command("install-plugin")
-    .description("Install the oab plugin into agy: MCP server, hooks for live delivery, and the skill")
+    .description("Install the open-agent-bridge plugin into agy: MCP server, hooks for live delivery, and the skill")
     .action(() => {
       const pluginDir = resolve(__dirname, "../../../plugins/open-agent-bridge");
       if (!existsSync(join(pluginDir, "plugin.json"))) {
