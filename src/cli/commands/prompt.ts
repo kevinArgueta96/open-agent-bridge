@@ -39,7 +39,7 @@ export function registerPromptCommand(program: Command): void {
     .action((options: { force?: boolean }) => {
       const path = globalPromptTemplatePath();
       if (existsSync(path) && !options.force) {
-        console.error(chalk.yellow("!") + ` ${path} already exists — edit it, or pass --force to start over.`);
+        console.error(chalk.yellow("⚠") + ` ${path} already exists — edit it, or pass --force to start over.`);
         process.exitCode = 1;
         return;
       }
@@ -55,7 +55,7 @@ export function registerPromptCommand(program: Command): void {
       const path = promptTemplatePath();
       const template = loadPromptTemplate();
       console.log(chalk.bold("Template: ") + (path ?? "built-in"));
-      for (const w of template ? promptTemplateWarnings(template) : []) console.log(chalk.yellow("  ! ") + w);
+      for (const w of template ? promptTemplateWarnings(template) : []) console.log(`  ${chalk.yellow("⚠")} ${w}`);
       const sample = {
         conversationId: "conv-example",
         messageId: "msg-example",

@@ -4,6 +4,7 @@ import chalk from "chalk";
 import { RegistryClient } from "../../client/registry-client.js";
 import { A2AClient } from "../../client/a2a-client.js";
 import { defaultRegistryUrl } from "../../client/remote-config.js";
+import { fail } from "../lib/errors.js";
 
 export function registerDelegateCommand(program: Command): void {
   program
@@ -18,8 +19,7 @@ export function registerDelegateCommand(program: Command): void {
         const agents = await registry.listAgents({ skill: skillId, healthy: true });
 
         if (agents.length === 0) {
-          console.error(chalk.red(`No healthy agents with skill "${skillId}"`));
-          process.exit(1);
+          fail(new Error(`No healthy agents with skill "${skillId}"`), options.registryUrl);
         }
 
         const target = agents[0];
@@ -31,7 +31,7 @@ export function registerDelegateCommand(program: Command): void {
         const task = await client.sendTask({
           message: { role: "user", parts: [{ type: "text", text: message }] },
           metadata: { skillId },
-        });
+        }).catch((err) => fail(new Error(`${target.name}: ${err instanceof Error ? err.message : String(err)}`), options.registryUrl));
 
         if (options.json) {
           console.log(JSON.stringify(task, null, 2));
@@ -48,8 +48,7 @@ export function registerDelegateCommand(program: Command): void {
           console.log(chalk.yellow(`Task ${task.id} — state: ${task.status.state}`));
         }
       } catch (err) {
-        console.error(chalk.red(`Error: ${err instanceof Error ? err.message : String(err)}`));
-        process.exit(1);
+        fail(err, options.registryUrl);
       }
     });
 }

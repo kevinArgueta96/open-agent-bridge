@@ -109,6 +109,22 @@ export function isPidAlive(pid: number): boolean {
   }
 }
 
+/** True only if `pid` is the registry daemon of `port`: pids get reused, so a
+ *  recorded one may belong to any other program by now. The command line also
+ *  recognises a hung daemon; Windows has no cheap way to read it, so there the
+ *  registry must answer. */
+async function isRegistryProcess(pid: number, port: number, registryUrl: string): Promise<boolean> {
+  if (process.platform === "win32") return isPidAlive(pid) && (await isRegistryUp(registryUrl));
+  try {
+    const command = process.platform === "linux"
+      ? readFileSync(`/proc/${pid}/cmdline`, "utf-8").replaceAll("\0", " ")
+      : execFileSync("ps", ["-p", String(pid), "-o", "command="], { encoding: "utf-8", stdio: ["ignore", "pipe", "ignore"] });
+    return `${command.trim()} `.includes(` registry start --port ${port} `);
+  } catch {
+    return false;
+  }
+}
+
 export function isRegistryUp(registryUrl: string = DEFAULT_REGISTRY_URL): Promise<boolean> {
   return new RegistryClient(registryUrl).isAvailable();
 }
@@ -156,6 +172,14 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<StartDaemon
     return { pid: readPid(cwd) ?? -1, alreadyRunning: true };
   }
 
+  // Ours but silent: still starting, or hung. A second one could not take the
+  // port, and its record would replace the only way to stop the first.
+  for (const meta of [readDaemonMeta(cwd), readUserMeta(port)]) {
+    if (meta?.port !== port || !(await isRegistryProcess(meta.pid, port, registryUrl))) continue;
+    if (await waitForRegistry(registryUrl, { up: true, timeoutMs: 10_000 })) return { pid: meta.pid, alreadyRunning: true };
+    throw new Error(`The registry (pid ${meta.pid}) is running but does not answer on ${registryUrl}. Restart it with: oab registry stop --port ${port} && oab up --port ${port}`);
+  }
+
   mkdirSync(stateDir(cwd), { recursive: true });
   const logFd = openSync(logFilePath(cwd), "a");
 
@@ -182,11 +206,12 @@ export type StopReason =
   | "stale-pid-cleared"
   | "running-without-pidfile";
 
-/** Stop the daemon via its meta file. Always clears a stale meta file. The
- *  down-poll targets the port the daemon was actually started on. */
+/** Stop the daemon via its meta file. Always clears a stale meta file, and never
+ *  signals a pid that is not the registry (`pid` in the result is that stale one).
+ *  The down-poll targets the port the daemon was actually started on. */
 export async function stopDaemon(
   opts: { cwd?: string; registryUrl?: string; port?: number } = {},
-): Promise<{ stopped: boolean; reason: StopReason }> {
+): Promise<{ stopped: boolean; reason: StopReason; pid?: number }> {
   const cwd = resolve(opts.cwd ?? process.cwd());
   const local = readDaemonMeta(cwd);
   const port = opts.port ?? local?.port ?? DEFAULT_REGISTRY_PORT;
@@ -194,7 +219,8 @@ export async function stopDaemon(
   const meta = fromCwd ? local : readUserMeta(port);
   const clear = () => {
     if (fromCwd) clearDaemonMeta(cwd);
-    rmSync(userMetaPath(port), { force: true });
+    // The per-user record may name a different, live daemon: keep that one.
+    if (readUserMeta(port)?.pid === meta?.pid) rmSync(userMetaPath(port), { force: true });
   };
   const registryUrl = opts.registryUrl ?? `http://localhost:${port}`;
 
@@ -203,11 +229,9 @@ export async function stopDaemon(
     return { stopped: false, reason: "not-running" };
   }
 
-  // The per-user record outlives reboots, and pids get reused: only signal the
-  // recorded pid while a registry actually answers on that port.
-  if (!isPidAlive(meta.pid) || (!fromCwd && !(await isRegistryUp(registryUrl)))) {
+  if (!(await isRegistryProcess(meta.pid, port, registryUrl))) {
     clear();
-    return { stopped: false, reason: "stale-pid-cleared" };
+    return { stopped: false, reason: "stale-pid-cleared", pid: meta.pid };
   }
 
   try {
@@ -216,8 +240,12 @@ export async function stopDaemon(
     /* already gone */
   }
 
-  const down = await waitForRegistry(registryUrl, { up: false, timeoutMs: 8_000 });
-  if (!down && isPidAlive(meta.pid)) {
+  await waitForRegistry(registryUrl, { up: false, timeoutMs: 8_000 });
+  // Not answering is not proof of exit: a hung daemon never answered. Give the
+  // process a moment to go, then force it, if it is still the registry.
+  const deadline = Date.now() + 2_000;
+  while (Date.now() < deadline && (await isRegistryProcess(meta.pid, port, registryUrl))) await sleep(100);
+  if (await isRegistryProcess(meta.pid, port, registryUrl)) {
     try {
       process.kill(meta.pid, "SIGKILL");
     } catch {

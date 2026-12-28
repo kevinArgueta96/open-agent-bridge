@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { hostname } from "node:os";
-import { classify, isAlive, matchesTarget, resolvePids } from "../cli/commands/prune.js";
+import { classify, isAlive, matchesTarget, resolvePids, selectTargets } from "../cli/commands/prune.js";
 import type { RegistryEntry } from "../types/messages.js";
 
 const HOST = hostname();
@@ -32,6 +32,18 @@ describe("isAlive", () => {
   });
   it("returns false for an impossibly high pid", () => {
     expect(isAlive(2_000_000_000)).toBe(false);
+  });
+});
+
+describe("selectTargets", () => {
+  const agents = [entry({ agentId: "abc" }), entry({ agentId: "abc-2" }), entry({ agentId: "xyz", name: "abc" })];
+
+  it("lets an exact id win over its own partial matches", () => {
+    expect([...selectTargets(agents, ["abc"])]).toEqual(["abc"]);
+  });
+  it("still matches by fragment, and per target", () => {
+    expect([...selectTargets(agents, ["ab"])]).toEqual(["abc", "abc-2", "xyz"]);
+    expect([...selectTargets(agents, ["xyz", "abc-"])]).toEqual(["xyz", "abc-2"]);
   });
 });
 

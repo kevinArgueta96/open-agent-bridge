@@ -4,7 +4,7 @@
 
 ## Overview
 
-The public CLI is registered in [`src/cli/index.ts`](../src/cli/index.ts) and ships under the `open-agent-bridge` binary and its short alias `oab`.
+The public CLI is registered in [`src/cli/program.ts`](../src/cli/program.ts) and ships under the `open-agent-bridge` binary and its short alias `oab`.
 
 In development, the examples in this document use:
 

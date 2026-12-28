@@ -144,12 +144,24 @@ describe("writeMcpConfig", () => {
     expect(cfg.mcpServers[MCP_SERVER_NAME]).toBeDefined();
   });
 
-  it("overwrites a malformed file instead of throwing", () => {
-    writeFileSync(target, "{ not json", "utf-8");
+  it.each([["an empty file", ""], ["a file with a BOM", '\uFEFF{"mcpServers":{"other":{"command":"x"}}}']])("merges into %s", (_what, content) => {
+    writeFileSync(target, content, "utf-8");
+    writeMcpConfig(target, buildMcpServerEntry({ projectPath: dir, mode: "local" }));
+    const servers = Object.keys(JSON.parse(readFileSync(target, "utf-8")).mcpServers);
+    expect(servers).toEqual(content ? ["other", MCP_SERVER_NAME] : [MCP_SERVER_NAME]);
+  });
+
+  it.each([
+    ["a comment", '{\n  // mine\n  "mcpServers": { "other": { "command": "foo" } }\n}'],
+    ["an array", "[1]"],
+    ["null", "null"],
+    ["a string", '"x"'],
+    ["mcpServers as an array", '{ "mcpServers": [{ "command": "foo" }] }'],
+  ])("throws with the path and leaves the file alone: %s", (_what, content) => {
+    writeFileSync(target, content, "utf-8");
     const entry = buildMcpServerEntry({ projectPath: dir, mode: "local" });
-    expect(() => writeMcpConfig(target, entry)).not.toThrow();
-    const cfg = JSON.parse(readFileSync(target, "utf-8"));
-    expect(cfg.mcpServers[MCP_SERVER_NAME]).toBeDefined();
+    expect(() => writeMcpConfig(target, entry)).toThrow(target);
+    expect(readFileSync(target, "utf-8")).toBe(content);
   });
 
   it("preserves top-level keys other than mcpServers", () => {

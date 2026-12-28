@@ -43,8 +43,8 @@ export function registerStartCommand(program: Command): void {
       const result = await agent.start();
       console.log(chalk.green("✓") + ` Agent started`);
       console.log(`  ID:      ${chalk.cyan(result.agentId)}`);
-      console.log(`  HTTP:    ${chalk.blue(result.url)}`);
-      console.log(`  WS:      ${chalk.blue(result.wsUrl)}`);
+      console.log(`  HTTP:    ${chalk.cyan(result.url)}`);
+      console.log(`  WS:      ${chalk.cyan(result.wsUrl)}`);
       console.log(`  Project: ${result.card.name}`);
       console.log(`  Skills:  ${result.card.skills.map((s) => s.id).join(", ")}`);
 

@@ -11,13 +11,14 @@ import { resolve } from "node:path";
 import type { Command } from "commander";
 import chalk from "chalk";
 import { ensureRegistry, DEFAULT_REGISTRY_PORT } from "../lib/runtime.js";
-import { buildMcpServerEntry, writeMcpConfig, defaultMcpMode } from "../lib/mcp-config.js";
+import { buildMcpServerEntry, readMcpConfig, writeMcpConfig, defaultMcpMode } from "../lib/mcp-config.js";
+import { fail } from "../lib/errors.js";
 import { claudeSupportsInboxSocket } from "../../client/claude-inbox-socket.js";
 
 export function registerLaunchCommand(program: Command): void {
   program
     .command("claude")
-    .description("Launch Claude Code wired to open-agent-bridge (registry + .mcp.json + native push)")
+    .description("Launch Claude Code wired to oab (registry + .mcp.json + native push)")
     .option("--identity <id>", "Channel namespace — only sessions sharing it see each other (default: global)")
     .option("--project <path>", "Project path (default: cwd)")
     .option("-p, --port <number>", "Registry port", String(DEFAULT_REGISTRY_PORT))
@@ -32,6 +33,15 @@ export function registerLaunchCommand(program: Command): void {
       const port = Number(options.port);
       const identity: string | undefined = options.identity;
 
+      // Claude Code would ignore a broken .mcp.json and start without the bridge.
+      const mcpPath = resolve(projectPath, ".mcp.json");
+      const hasMcpConfig = existsSync(mcpPath);
+      try {
+        if (hasMcpConfig) readMcpConfig(mcpPath);
+      } catch (err) {
+        fail(err, "");
+      }
+
       // 1. Ensure the registry is reachable (start a daemon if needed).
       try {
         const { started } = await ensureRegistry({ port, cwd: projectPath });
@@ -42,8 +52,7 @@ export function registerLaunchCommand(program: Command): void {
       }
 
       // 2. Ensure .mcp.json exists for this project.
-      const mcpPath = resolve(projectPath, ".mcp.json");
-      if (!existsSync(mcpPath)) {
+      if (!hasMcpConfig) {
         const entry = buildMcpServerEntry({ projectPath, identity, mode: defaultMcpMode() });
         writeMcpConfig(mcpPath, entry);
         console.log(chalk.green("✓") + " Wrote .mcp.json");

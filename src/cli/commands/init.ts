@@ -19,6 +19,7 @@ import {
   MCP_SERVER_NAME,
   type McpConfigMode,
 } from "../lib/mcp-config.js";
+import { fail as exitWithError } from "../lib/errors.js";
 
 function collectClient(value: string, prev: string[]): string[] {
   return [...prev, ...value.split(",").map((s) => s.trim()).filter(Boolean)];
@@ -27,7 +28,7 @@ function collectClient(value: string, prev: string[]): string[] {
 export function registerInitCommand(program: Command): void {
   program
     .command("init")
-    .description("Set up open-agent-bridge for a project — writes .mcp.json, starts the registry, prints next steps")
+    .description("Set up oab for a project — writes .mcp.json, starts the registry, prints next steps")
     .option("--identity <id>", "Channel namespace (default: global)")
     .option("--client <name>", "Client to set up (claude|codex|opencode|antigravity|pi); repeatable or comma-separated", collectClient, [])
     .option("--project <path>", "Project path (default: cwd)")
@@ -45,7 +46,7 @@ export function registerInitCommand(program: Command): void {
         options.mode === "local" ? "local" : options.mode === "linked" ? "linked" : defaultMcpMode();
 
       if (interactive) {
-        p.intro(chalk.bold("open-agent-bridge · init"));
+        p.intro(chalk.bold("oab · init"));
         p.log.info(`Project: ${chalk.cyan(projectPath)}`);
         const answers = await p.group(
           {
@@ -89,8 +90,12 @@ export function registerInitCommand(program: Command): void {
 
       // 1. Write .mcp.json (Claude Code reads this directly).
       const entry = buildMcpServerEntry({ projectPath, identity, mode });
-      const { merged } = writeMcpConfig(resolve(projectPath, ".mcp.json"), entry);
-      ok(`.mcp.json ${merged ? "updated" : "written"} ${chalk.dim(`(mode: ${mode}, identity: ${identity})`)}`);
+      try {
+        const { merged } = writeMcpConfig(resolve(projectPath, ".mcp.json"), entry);
+        ok(`.mcp.json ${merged ? "updated" : "written"} ${chalk.dim(`(mode: ${mode}, identity: ${identity})`)}`);
+      } catch (err) {
+        exitWithError(err, "");
+      }
 
       // 2. Bring the registry up as a background daemon.
       try {
@@ -163,7 +168,7 @@ export function registerInitCommand(program: Command): void {
         p.note(lines.join("\n"), "Next steps");
         p.outro(chalk.green("Ready."));
       } else {
-        console.log("\n" + chalk.bold("Next steps:"));
+        console.log(chalk.bold("Next steps:"));
         for (const l of lines) console.log("  " + l);
         console.log();
       }

@@ -1,9 +1,10 @@
 // open-agent-bridge health [agent-id]
 import type { Command } from "commander";
 import chalk from "chalk";
-import { RegistryClient } from "../../client/registry-client.js";
+import { RegistryClient, RegistryError } from "../../client/registry-client.js";
 import { A2AClient } from "../../client/a2a-client.js";
 import { defaultRegistryUrl } from "../../client/remote-config.js";
+import { fail } from "../lib/errors.js";
 
 export function registerHealthCommand(program: Command): void {
   program
@@ -38,13 +39,13 @@ export function registerHealthCommand(program: Command): void {
 
         for (const r of results) {
           const icon = r.reachable ? chalk.green("✓") : chalk.red("✗");
-          console.log(`${icon} ${chalk.cyan(r.name)} (${r.agentId.slice(0, 8)}...)`);
+          console.log(`${icon} ${chalk.cyan(r.name)} (${r.agentId})`);
           console.log(`  Status: ${r.liveStatus}`);
           console.log(`  URL:    ${r.url}`);
         }
-      } catch {
-        console.error(chalk.red("Registry not available"));
-        process.exit(1);
+      } catch (err) {
+        const missing = err instanceof RegistryError && err.kind === "not-found";
+        fail(missing ? new Error(`Agent "${agentId}" not found`) : err, options.registryUrl);
       }
     });
 }

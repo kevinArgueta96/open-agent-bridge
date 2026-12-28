@@ -953,7 +953,7 @@ export class McpAgentBridge {
 
     if (!registryAvailable) {
       if (!this.options.auto) {
-        console.error("[MCP] Registry not available. Start with: open-agent-bridge registry start");
+        console.error("[MCP] Registry not available. Start it with: oab up");
         return;
       }
 

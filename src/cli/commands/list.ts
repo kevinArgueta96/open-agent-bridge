@@ -5,6 +5,7 @@ import { RegistryClient } from "../../client/registry-client.js";
 import { getPeerType, getPeerTypeLabel } from "../../mcp/adapter.js";
 import type { RegistryEntry } from "../../types/messages.js";
 import { defaultRegistryUrl } from "../../client/remote-config.js";
+import { fail } from "../lib/errors.js";
 
 /** Bridge daemons are plumbing: each pairs 1:1 with the inner MCP client that
  *  already represents the same session, and delivery is redirected to them
@@ -65,7 +66,7 @@ export function registerListCommand(program: Command): void {
           if (agent.entryType === "client" && agent.healthy && agent.connected === false) {
             console.log(chalk.yellow("    Link:    no live connection — messages wait for its next sync (restart the session if this persists)"));
           }
-          if (agent.identity) console.log(`    Identity: ${chalk.magenta(agent.identity)}`);
+          if (agent.identity) console.log(`    Identity: ${chalk.cyan(agent.identity)}`);
           const skills = agent.card.skills.map((s) => s.id).join(", ");
           if (skills) console.log(`    Skills:  ${skills}`);
           console.log();
@@ -76,9 +77,8 @@ export function registerListCommand(program: Command): void {
             chalk.dim(`  ${hidden.length} bridge daemon(s) hidden — they pair with the sessions above. Use --raw to show them.\n`),
           );
         }
-      } catch {
-        console.error(chalk.red("Error: Registry not available. Start it with: open-agent-bridge registry start"));
-        process.exit(1);
+      } catch (err) {
+        fail(err, options.registryUrl);
       }
     });
 }

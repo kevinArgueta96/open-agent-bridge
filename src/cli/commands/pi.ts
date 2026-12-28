@@ -23,7 +23,7 @@ export function registerPiCommand(program: Command): void {
 
   pi.command("install-extension")
     .description(
-      "Install the open-agent-bridge extension for pi: exposes the bridge MCP tools and delivers " +
+      "Install the oab extension for pi: exposes the bridge MCP tools and delivers " +
         "channel messages as a new turn in the live pi session",
     )
     .option("--project <path>", "Install into <path>/.pi/extensions/ (pi asks you to trust the project) instead of ~/.pi/agent/extensions/")

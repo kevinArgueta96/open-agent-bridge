@@ -26,6 +26,7 @@ import chalk from "chalk";
 import { RegistryClient } from "../../client/registry-client.js";
 import type { RegistryEntry } from "../../types/messages.js";
 import { defaultRegistryUrl, isSharedRegistry, localHostName } from "../../client/remote-config.js";
+import { fail } from "../lib/errors.js";
 
 export type LocalStatus = "dead" | "orphaned" | "live" | "remote";
 
@@ -139,18 +140,31 @@ export function matchesTarget(entry: RegistryEntry, target: string): boolean {
   );
 }
 
+/** Agent ids the targets select. An exact id means that agent alone, even when
+ *  it is also a fragment of other ids, names or paths. */
+export function selectTargets(agents: RegistryEntry[], targets: string[]): Set<string> {
+  return new Set(targets.flatMap((t) =>
+    agents.some((a) => a.agentId === t) ? [t] : agents.filter((a) => matchesTarget(a, t)).map((a) => a.agentId)));
+}
+
 export function registerPruneCommand(program: Command): void {
   program
     .command("prune")
     .description("Reap zombie agents (dead/orphaned processes; --all shuts every local session down)")
     .argument("[targets...]", "Agent ids, names, or project names to force-prune (kills the owning process)")
     .option("--orphans", "Also kill+remove live processes detached from any terminal (tty=?) or reparented to init")
-    .option("--all", "Shut EVERYTHING down: kill every local open-agent-bridge session and clear the registry")
+    .option("--all", "Shut EVERYTHING down: kill every local oab session and clear the registry")
     .option("--dry-run", "Show what would be pruned without changing anything")
     .option("-y, --yes", "Skip the confirmation prompt before killing live processes")
     .option("--json", "Output the prune plan/result as JSON")
     .option("--registry-url <url>", "Registry URL", defaultRegistryUrl())
     .action(async (targets: string[], options) => {
+      // An empty string is a fragment of everything: `prune "$UNSET" -y` closed every session.
+      if (targets.some((t) => t.trim() === "")) {
+        console.error(`${chalk.red("✗")} Empty target: nothing was pruned`);
+        console.error(chalk.dim("  Pass an agent id, a name or a project; see them with: oab list"));
+        process.exit(1);
+      }
       const client = new RegistryClient(options.registryUrl);
       const thisHost = localHostName();
       const procs = scanLocalOabProcesses();
@@ -158,13 +172,13 @@ export function registerPruneCommand(program: Command): void {
       let agents: RegistryEntry[];
       try {
         agents = await client.listAgents();
-      } catch {
-        console.error(chalk.red("Error: Registry not available. Start it with: open-agent-bridge registry start"));
-        process.exit(1);
+      } catch (err) {
+        fail(err, options.registryUrl);
       }
 
       const hasTargets = targets.length > 0;
       const claimed = claimedPids(agents);
+      const selected = selectTargets(agents, targets);
 
       const plan = agents
         .map((entry) => {
@@ -182,7 +196,7 @@ export function registerPruneCommand(program: Command): void {
             action = owners.length > 0 ? "kill" : "deregister";
             reason = "--all: shut everything down";
           } else if (hasTargets) {
-            if (!targets.some((t) => matchesTarget(entry, t))) return null;
+            if (!selected.has(entry.agentId)) return null;
             if (status === "remote") { action = null; reason = "remote host — cannot act"; }
             else if (owners.length > 0) { action = "kill"; reason = `targeted, process alive (${status})`; }
             else { action = "deregister"; reason = "targeted, no local process found"; }
@@ -211,7 +225,7 @@ export function registerPruneCommand(program: Command): void {
       }
 
       if (!options.json) {
-        console.log(chalk.bold(`\nPrune plan (${plan.length})\n`));
+        console.log(chalk.bold(`Prune plan (${plan.length})`));
         for (const { entry, status, action, reason, owners } of plan) {
           const verb = action === "kill" ? chalk.red("kill+remove") : chalk.yellow("remove");
           const pids = owners.map((o) => o.pid).join(",") || "—";
@@ -231,7 +245,7 @@ export function registerPruneCommand(program: Command): void {
         // --json changes output format, never consent semantics; and a prompt
         // on a non-TTY stdin (CI, piped) would hang forever. Both require -y.
         if (options.json || !process.stdin.isTTY) {
-          console.error(chalk.red("Refusing to kill processes without -y in non-interactive mode."));
+          console.error(`${chalk.red("✗")} Refusing to kill processes without -y in non-interactive mode`);
           process.exit(1);
         }
         const rl = createInterface({ input: process.stdin, output: process.stdout });
@@ -252,7 +266,7 @@ export function registerPruneCommand(program: Command): void {
             try { process.kill(owner.pid, "SIGTERM"); killed++; }
             catch (err) {
               killFailed = true;
-              console.error(chalk.red(`  Failed to kill pid ${owner.pid} (${entry.name}): ${(err as Error).message}`));
+              console.error(`${chalk.red("✗")} Failed to kill pid ${owner.pid} (${entry.name}): ${(err as Error).message}`);
             }
           }
         }

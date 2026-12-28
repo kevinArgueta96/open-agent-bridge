@@ -123,7 +123,7 @@ oab up --port 4998
 
 ### `down`
 
-Detiene el registry en background. Lee el puerto persistido, envía `SIGTERM` (con fallback `SIGKILL`) y limpia el archivo de meta. Si encuentra un PID muerto, limpia el archivo stale. Si hay un registry corriendo que **no** fue arrancado como daemon aquí, lo reporta sin matarlo.
+Detiene el registry en background. Lee el puerto persistido, envía `SIGTERM` (con fallback `SIGKILL`) y limpia el archivo de meta. Si el PID guardado está muerto o es de otro programa, solo limpia el archivo viejo. Si hay un registry corriendo que **no** fue arrancado como daemon aquí, lo reporta sin matarlo.
 
 ```bash
 oab down
@@ -669,6 +669,7 @@ oab dashboard [options]
 | `AGENT_BRIDGE_TOKEN` | — | Token del registry. En `registry start`, el que se exige; en los clientes, el que se presenta. |
 | `AGENT_BRIDGE_HOST` | hostname | Nombre con el que esta máquina aparece ante las demás en un registry compartido. |
 | `XDG_CONFIG_HOME` | `~/.config` | Dónde se buscan `open-agent-bridge/prompt.md` y `open-agent-bridge/remote.json`. |
+| `NO_COLOR` | — | Cualquier valor no vacío apaga todos los colores del CLI. |
 | `ANTHROPIC_API_KEY` | — | Requerida por el backend de Claude (`start --claude`) para skills como `code-review`/`claude-execute`. |
 
 Las flags `--identity` y `--project` de los comandos tienen prioridad sobre estas variables.
