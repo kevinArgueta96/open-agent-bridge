@@ -2,19 +2,10 @@
 import type { Command } from "commander";
 import chalk from "chalk";
 import { RegistryClient } from "../../client/registry-client.js";
-import { getPeerType, getPeerTypeLabel } from "../../mcp/adapter.js";
-import type { RegistryEntry } from "../../types/messages.js";
+import { getPeerTypeLabel } from "../../mcp/adapter.js";
+import { pairedBridgeIds } from "../../types/messages.js";
 import { defaultRegistryUrl } from "../../client/remote-config.js";
 import { fail } from "../lib/errors.js";
-
-/** Bridge daemons are plumbing: each pairs 1:1 with the inner MCP client that
- *  already represents the same session, and delivery is redirected to them
- *  automatically. `list_agents` has always hidden them; the CLI used to print
- *  them, so a single Codex session looked like two peers. */
-function isBridgeDaemon(entry: RegistryEntry): boolean {
-  const peerType = getPeerType(entry);
-  return peerType === "codex-bridge" || peerType === "opencode-bridge";
-}
 
 export function registerListCommand(program: Command): void {
   program
@@ -41,14 +32,14 @@ export function registerListCommand(program: Command): void {
           return;
         }
 
-        const hidden = options.raw ? [] : all.filter(isBridgeDaemon);
-        const agents = options.raw ? all : all.filter((a) => !isBridgeDaemon(a));
+        // A bridge next to its session is plumbing: showing both makes one Codex
+        // look like two peers. A bridge alone is the only entry of its session.
+        const paired = pairedBridgeIds(all);
+        const agents = options.raw ? all : all.filter((a) => !paired.has(a.agentId));
+        const hidden = all.length - agents.length;
 
         if (agents.length === 0) {
           console.log(chalk.yellow("No agents found"));
-          if (hidden.length > 0) {
-            console.log(chalk.dim(`  (${hidden.length} bridge daemon(s) hidden — use --raw to show them)`));
-          }
           return;
         }
 
@@ -72,9 +63,9 @@ export function registerListCommand(program: Command): void {
           console.log();
         }
 
-        if (hidden.length > 0) {
+        if (hidden > 0) {
           console.log(
-            chalk.dim(`  ${hidden.length} bridge daemon(s) hidden — they pair with the sessions above. Use --raw to show them.\n`),
+            chalk.dim(`  ${hidden} bridge daemon(s) hidden — they pair with the sessions above. Use --raw to show them.\n`),
           );
         }
       } catch (err) {

@@ -45,7 +45,7 @@ const HOST_INBOX_CLIENTS = new Set(["opencode", "pi"]);
 import { selectConversationsToClear } from "./clear-scope.js";
 import { RegistryServer } from "../registry/server.js";
 import type { RegistryEntry, AgentMessage, ChannelMessage, AgentRegistration } from "../types/messages.js";
-import { bridgeFor, sameMachine } from "../types/messages.js";
+import { bridgeFor, pairedBridgeIds, sameMachine } from "../types/messages.js";
 import { defaultRegistryUrl, isLoopbackUrl, localHostName, machineIdSuffix } from "../client/remote-config.js";
 
 export interface McpAdapterOptions {
@@ -322,14 +322,13 @@ function formatAgentsSummary(agents: RegistryEntry[]): string {
   const runnableAgents = agents.filter((a) => a.entryType !== "client" || a.card.skills.length > 0);
   // Exclude internal infrastructure from the visible client list:
   //   - dashboard UI (agentId: client-dashboard-ui)
-  //   - the Codex bridge daemon (`app-server-bridge`) — it pairs 1:1 with an
-  //     inner client that already represents the same session, and routing to
-  //     the bridge is handled automatically by `resolveDeliverableTarget`.
+  //   - a bridge daemon listed next to the inner client of its session: routing
+  //     to it is automatic (`resolveDeliverableTarget`). A bridge alone stays.
+  const paired = pairedBridgeIds(agents);
   const clients = agents.filter((a) => {
     if (a.entryType !== "client") return false;
     if (a.card.skills.length !== 0) return false;
-    const peerType = getPeerType(a);
-    return peerType !== "dashboard-ui" && peerType !== "codex-bridge" && peerType !== "opencode-bridge";
+    return getPeerType(a) !== "dashboard-ui" && !paired.has(a.agentId);
   });
 
   return [

@@ -148,3 +148,8 @@ export function bridgeFor(target: RegistryEntry, all: RegistryEntry[]): Registry
       bridges.includes(e.clientInfo?.clientVersion ?? ""),
   );
 }
+
+/** Bridges whose session is also in `all`, so listings can show one entry per session. */
+export function pairedBridgeIds(all: RegistryEntry[]): Set<string> {
+  return new Set(all.flatMap((entry) => bridgeFor(entry, all)?.agentId ?? []));
+}

@@ -50,6 +50,11 @@ beforeAll(async () => {
     const path = req.url ?? "";
     if (path.startsWith("/locked")) return json(401, {});
     if (path.startsWith("/agents/")) return json(404, {});
+    if (path.startsWith("/codex")) {
+      const entry = (agentId: string, clientVersion: string) => ({ agentId, name: agentId, entryType: "client", url: "", projectPath: "/p", projectName: "p", projectType: "x", healthy: true, card: { skills: [] }, clientInfo: { clientName: "codex-mcp-client", clientVersion } });
+      const bridge = entry("lone-bridge", "app-server-bridge");
+      return json(200, path.startsWith("/codex-pair") ? [bridge, entry("inner", "0.179.0")] : [bridge]);
+    }
     // Port 1 refuses: the agent is broken, the registry is fine.
     json(200, [{ agentId: "agent-0123456789abcdef", name: "svc", url: "http://127.0.0.1:1", projectPath: "/p", projectName: "p", projectType: "x", healthy: true, card: { skills: [] } }]);
   });
@@ -76,6 +81,22 @@ describe("startup", () => {
     const args = ["list", "--registry-url", live];
     expect((await run(args, { env: { FORCE_COLOR: "1" } })).stdout).toContain(ESC);
     expect((await run(args, { env: { FORCE_COLOR: "1", NO_COLOR: "0" } })).stdout).not.toContain(ESC);
+  });
+});
+
+describe("oab list", () => {
+  it("shows a bridge that is the only entry of its session", async () => {
+    const { stdout } = await run(["list", "--registry-url", `${live}/codex`]);
+    expect(stdout).toContain("Active agents (1)");
+    expect(stdout).toContain("lone-bridge");
+    expect(stdout).not.toContain("hidden");
+  });
+
+  it("hides a bridge listed next to its session", async () => {
+    const { stdout } = await run(["list", "--registry-url", `${live}/codex-pair`]);
+    expect(stdout).toContain("ID:      inner");
+    expect(stdout).not.toContain("lone-bridge");
+    expect(stdout).toContain("1 bridge daemon(s) hidden");
   });
 });
 
