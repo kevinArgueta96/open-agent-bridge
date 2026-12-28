@@ -748,12 +748,13 @@ Returns: `toAgentId`, `conversationId`, `messageId`, `deliveryState`.
 
 #### `channel_inbox`
 
-Inspect channel conversations. By default it shows only pending (awaiting-reply) conversations and is **bounded** so a backlog of messages can never saturate the agent's context and bury new arrivals.
+Inspect channel conversations. By default it shows only the pending (awaiting-reply) conversations this session takes part in, and is **bounded** so a backlog of messages can never saturate the agent's context and bury new arrivals.
 
 ```
 Parameters:
   pendingOnly?    boolean — Only show conversations awaiting reply (default: true).
-                            Set false for the GLOBAL view of all tracked conversations.
+                            Set false for the GLOBAL view of all tracked conversations, other
+                            sessions' included; those carry no replyWith.
   expiredOnly?    boolean — Only show conversations past their expiry
   limit?          number  — Max conversations returned (default: 25). Applies to ALL views.
   includeMessages? boolean — Include each conversation's full message history

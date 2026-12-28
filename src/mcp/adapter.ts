@@ -851,6 +851,21 @@ export class McpAgentBridge {
     }
   }
 
+  private isAddressedToMe(message: ChannelMessage): boolean {
+    return (
+      message.fromAgentId !== this.clientAgentId &&
+      this.clientProfile.acceptsChannelMessage(message, this.clientAgentId, {
+        siblingBridgeAgentIds: this.siblingBridgeAgentIds,
+        selfIdentity: this.options.identity,
+      })
+    );
+  }
+
+  /** The registry hands every session all conversations; this one takes part in few. */
+  private isOwnConversation(messages: ChannelMessage[]): boolean {
+    return messages.some((m) => m.fromAgentId === this.clientAgentId || this.isAddressedToMe(m));
+  }
+
   /** Fetch all conversations from the registry HTTP endpoint and seed the local store.
    *  Also replays any unsurfaced messages after WS reconnection.
    *
@@ -1280,7 +1295,7 @@ export class McpAgentBridge {
           "Syncs automatically from the registry before returning so the view is always current.",
         inputSchema: {
           expiredOnly: z.boolean().optional().describe("Show only locally expired conversations awaiting reply"),
-          pendingOnly: z.boolean().optional().describe("Show only conversations awaiting reply (default: true). Set false for the GLOBAL view of all tracked conversations."),
+          pendingOnly: z.boolean().optional().describe("Show only conversations awaiting reply (default: true). Set false for the GLOBAL view of all tracked conversations, other sessions' included (those have no replyWith: they are not yours to answer)."),
           limit: z.coerce.number().optional().describe("Max conversations returned (default: 25). Protects against context saturation when many are pending."),
           includeMessages: z.boolean().optional().describe("Include each conversation's FULL message history (default: false — only previews + replyWith are returned, to keep the inbox light). Set true (ideally with a narrow view) to read full threads."),
         },
@@ -1291,9 +1306,9 @@ export class McpAgentBridge {
           await this.syncRegistryToLocalStore();
 
           const allConversations = expiredOnly
-            ? this.conversationService.listExpiredSnapshots(limit)
+            ? this.conversationService.listExpiredSnapshots(Infinity).filter((s) => this.isOwnConversation(s.messages))
             : pendingOnly
-              ? this.conversationService.listPendingSnapshots()
+              ? this.conversationService.listPendingSnapshots().filter((s) => this.isOwnConversation(s.messages))
               : this.conversationService.listRecentSnapshots(limit);
           // Bound the payload: even with hundreds pending, never flood the agent's
           // context. Newest-first so the most relevant are shown; the rest are
@@ -1342,9 +1357,10 @@ export class McpAgentBridge {
           };
 
           const payload = conversations.map((snapshot) => {
-            // Find the latest inbound pending message (not from self) to surface reply context
+            // Latest pending message for THIS session. The global view also shows
+            // other sessions' threads: a replyWith there would invite answering for them.
             const latestInbound = snapshot.pendingMessages
-              .filter((m) => m.fromAgentId !== this.clientAgentId)
+              .filter((m) => this.isAddressedToMe(m))
               .at(-1);
 
             const routedReplyAgentId = latestInbound
@@ -1460,7 +1476,9 @@ export class McpAgentBridge {
         try {
           await this.syncRegistryToLocalStore();
           const tracked = this.conversationService
-            .listRecentSnapshots(1000)
+            .listRecentSnapshots(Infinity)
+            // Suppressing hides the thread from every session, not just this one.
+            .filter((s) => this.isOwnConversation(s.messages))
             .map((s) => ({ conversationId: s.conversation.conversationId, status: s.status }));
           const ids = selectConversationsToClear(tracked, scope);
 

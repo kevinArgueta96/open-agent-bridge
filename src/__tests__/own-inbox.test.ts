@@ -1,0 +1,95 @@
+// Runs the compiled MCP adapter (CI builds before the tests) as two sessions on
+// one registry: what one receives must not be offered to, or cleared by, the other.
+import { mkdtempSync, rmSync } from "node:fs";
+import type { AddressInfo } from "node:net";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { RegistryClient } from "../client/registry-client.js";
+import { RegistryServer } from "../registry/server.js";
+import type { RegistryEntry } from "../types/messages.js";
+
+const realHome = process.env["HOME"];
+const home = mkdtempSync(join(tmpdir(), "oab-inbox-"));
+let registry: RegistryServer;
+let url: string;
+let alice: Client;
+let bob: Client;
+let aliceId: string;
+
+async function session(name: string): Promise<Client> {
+  const client = new Client({ name: "claude-code", version: "2.0.0" });
+  await client.connect(
+    new StdioClientTransport({
+      command: process.execPath,
+      args: [resolve("dist/cli/index.js"), "mcp", "start"],
+      cwd: home,
+      env: { PATH: process.env["PATH"] ?? "", HOME: home, XDG_CONFIG_HOME: join(home, ".config"), AGENT_BRIDGE_REGISTRY_URL: url, AGENT_BRIDGE_PROJECT: join(home, name) },
+      stderr: "ignore",
+    }),
+  );
+  return client;
+}
+
+async function call(client: Client, name: string, args: Record<string, unknown>): Promise<string> {
+  const res = await client.callTool({ name, arguments: args });
+  return (res.content as Array<{ text: string }>)[0].text;
+}
+
+async function send(conversationId: string, extra: object = {}) {
+  const res = await fetch(`${url}/channel/messages`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ fromAgentId: "tester", fromAgentName: "tester", toAgentId: aliceId, kind: "chat", content: `for alice ${conversationId}`, conversationId, messageId: `m-${conversationId}`, expectsResponse: true, requiresAck: true, ...extra }),
+  });
+  expect(res.ok).toBe(true);
+}
+
+beforeAll(async () => {
+  process.env["HOME"] = home;
+  const port = await new Promise<number>((done) => {
+    const probe = createServer().listen(0, "127.0.0.1", () => {
+      const free = (probe.address() as AddressInfo).port;
+      probe.close(() => done(free));
+    });
+  });
+  registry = new RegistryServer(port);
+  await registry.start();
+  url = `http://localhost:${port}`;
+  [alice, bob] = await Promise.all([session("alice"), session("bob")]);
+  const find = async (name: string) => (await new RegistryClient(url).listAgents()).find((a: RegistryEntry) => a.projectPath === join(home, name));
+  await vi.waitUntil(async () => (await find("alice")) && (await find("bob")), { timeout: 10_000, interval: 100 });
+  aliceId = (await find("alice"))!.agentId;
+}, 20_000);
+
+afterAll(async () => {
+  await Promise.all([alice?.close(), bob?.close()]);
+  await registry?.stop();
+  process.env["HOME"] = realHome;
+  rmSync(home, { recursive: true, force: true });
+});
+
+describe("channel_inbox and channel_clear", () => {
+  it("offer a pending request only to the session it is addressed to", async () => {
+    await send("c-pending");
+    expect(await call(alice, "channel_inbox", {})).toContain('"replyTo": "m-c-pending"');
+    expect(await call(bob, "channel_inbox", {})).toBe("No pending channel conversations for this client.");
+  });
+
+  it("the global view shows another session's thread without a way to answer it", async () => {
+    const all = await call(bob, "channel_inbox", { pendingOnly: false });
+    expect(all).toContain("for alice c-pending");
+    expect(all).not.toContain("replyWith");
+  });
+
+  it("do not clear another session's threads", async () => {
+    await send("c-info", { expectsResponse: false, requiresAck: false });
+    expect(await call(bob, "channel_clear", { scope: "all" })).toContain("Cleared 0 ");
+    expect(await call(bob, "channel_clear", { scope: "c-pending" })).toContain("Cleared 0 ");
+    expect(await call(alice, "channel_inbox", { pendingOnly: false })).toContain("c-info");
+    expect(await call(alice, "channel_clear", { scope: "all" })).toContain("Cleared 1 ");
+  });
+});
