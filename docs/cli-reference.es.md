@@ -93,7 +93,7 @@ oab init [options]
 | `--identity <id>` | `global` | Namespace de canal. Va a `.mcp.json` y, con Codex, al `.codex/config.toml` del proyecto. |
 | `--client <name>` | `[]` | Cliente a configurar: `claude\|codex\|opencode\|antigravity\|pi`. Repetible o separado por comas. |
 | `--project <path>` | cwd | Proyecto sobre el que operar. |
-| `-p, --port <number>` | `4999` | Puerto del registry. |
+| `-p, --port <number>` | `4999`, o el puerto de un `$AGENT_BRIDGE_REGISTRY_URL` local | Puerto del registry. |
 | `--mode <mode>` | auto | Modo de `.mcp.json`: `linked` o `local`. Auto: `linked` si `oab` está en PATH. |
 | `-y, --yes` | — | No interactivo: usa flags/defaults sin preguntar (CI/scripting). |
 
@@ -114,7 +114,7 @@ oab up [options]
 
 | Opción | Default | Descripción |
 | :--- | :--- | :--- |
-| `-p, --port <number>` | `4999` | Puerto del registry. |
+| `-p, --port <number>` | `4999`, o el puerto de un `$AGENT_BRIDGE_REGISTRY_URL` local | Puerto del registry. |
 
 ```bash
 oab up
@@ -153,7 +153,7 @@ oab claude [options] [-- <flags de claude>]
 | :--- | :--- | :--- |
 | `--identity <id>` | `global` | Namespace de canal. |
 | `--project <path>` | cwd | Proyecto. |
-| `-p, --port <number>` | `4999` | Puerto del registry. |
+| `-p, --port <number>` | `4999`, o el puerto de un `$AGENT_BRIDGE_REGISTRY_URL` local | Puerto del registry. |
 | `--legacy-channels` | auto (solo CC < 2.1.224) | Agrega `--dangerously-load-development-channels server:open-agent-bridge` (push vía `<channel>`). |
 
 ```bash

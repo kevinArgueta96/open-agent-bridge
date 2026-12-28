@@ -17,6 +17,13 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_REGISTRY_PORT = 4999;
 export const DEFAULT_REGISTRY_URL = `http://localhost:${DEFAULT_REGISTRY_PORT}`;
 
+/** Port of the local registry this shell's sessions connect to. Starting :4999
+ *  while $AGENT_BRIDGE_REGISTRY_URL names another local port leaves a decoy. */
+export function defaultRegistryPort(env: NodeJS.ProcessEnv = process.env): number {
+  const url = defaultRegistryUrl(env);
+  return (isLoopbackUrl(url) && Number(new URL(url).port)) || DEFAULT_REGISTRY_PORT;
+}
+
 /** Absolute path to the compiled CLI entry (dist/cli/index.js).
  *  Resolved from THIS module's location — never `process.argv[1]`, which points
  *  at the global bin shim when installed via `npm i -g` / `pnpm link`. */
@@ -259,7 +266,7 @@ export async function stopDaemon(
 /** Ensure a registry is reachable; start a daemon if not. Health-first, so it
  *  reuses a registry already started elsewhere (e.g. by `mcp start`/`codex start`). */
 export async function ensureRegistry(opts: DaemonOptions = {}): Promise<{ started: boolean }> {
-  const port = opts.port ?? DEFAULT_REGISTRY_PORT;
+  const port = opts.port ?? defaultRegistryPort();
   // A configured remote hub wins over the local port: this machine's sessions
   // will talk to it, so a local daemon would only be a decoy.
   const remote = defaultRegistryUrl();
