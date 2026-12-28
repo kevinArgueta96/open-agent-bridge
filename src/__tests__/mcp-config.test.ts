@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   buildMcpServerEntry,
   buildCodexMcpAddArgs,
+  codexConnectionArgs,
   writeCodexProjectConfig,
   writeMcpConfig,
   MCP_SERVER_NAME,
@@ -170,5 +171,18 @@ describe("writeMcpConfig", () => {
     writeMcpConfig(target, entry);
     const cfg = JSON.parse(readFileSync(target, "utf-8"));
     expect(cfg.$schema).toBe("x");
+  });
+});
+
+describe("codexConnectionArgs", () => {
+  it("adds nothing when the inner client needs no help", () => {
+    expect(codexConnectionArgs({ PATH: "/bin", AGENT_BRIDGE_PROJECT: "/p" })).toEqual([]);
+  });
+
+  it("names the variables Codex must forward and never their values", () => {
+    const args = codexConnectionArgs({ AGENT_BRIDGE_REGISTRY_URL: "http://localhost:5199", AGENT_BRIDGE_TOKEN: "s3cret" });
+    expect(args).toContain('mcp_servers.open-agent-bridge.env_vars=["AGENT_BRIDGE_REGISTRY_URL","AGENT_BRIDGE_TOKEN"]');
+    expect(args.some((a) => a.startsWith("mcp_servers.open-agent-bridge.command="))).toBe(true);
+    expect(args.join(" ")).not.toContain("s3cret");
   });
 });

@@ -12,6 +12,7 @@ import { buildInjectionPrompt } from "./injection-prompt.js";
 import { loadPromptTemplate } from "./prompt-template.js";
 import type { ChannelMessage } from "../types/messages.js";
 import { defaultRegistryUrl, machineIdSuffix } from "./remote-config.js";
+import { codexConnectionArgs } from "../cli/lib/mcp-config.js";
 
 export interface CodexAppServerBridgeOptions {
   registryUrl?: string;
@@ -245,13 +246,17 @@ export class CodexAppServerBridge extends EventEmitter {
       ...process.env,
       AGENT_BRIDGE_PROJECT: this.projectPath,
     };
+    // Unset when the inner client would go there by itself (see codexConnectionArgs).
+    const alone = defaultRegistryUrl({ ...process.env, AGENT_BRIDGE_REGISTRY_URL: undefined });
+    if (this.registryUrl === alone) delete appServerEnv.AGENT_BRIDGE_REGISTRY_URL;
+    else appServerEnv.AGENT_BRIDGE_REGISTRY_URL = this.registryUrl;
     if (this.identity && this.identity !== "global") {
       appServerEnv.AGENT_BRIDGE_IDENTITY = this.identity;
     }
 
     this.appServerProcess = spawn(
       "codex",
-      ["app-server", "--enable", "tui_app_server", "--listen", listenUrl],
+      ["app-server", "--enable", "tui_app_server", "--listen", listenUrl, ...codexConnectionArgs(appServerEnv)],
       {
         stdio: ["ignore", "pipe", "pipe"],
         cwd: this.projectPath,
