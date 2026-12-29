@@ -51,14 +51,17 @@ function textOf(message: unknown): string {
 /** The A2A Task for a message that entered through the gateway. Pure. */
 export function taskFromConversation(request: ChannelMessage, conversation: ChannelConversationSnapshot | undefined): Task {
   const reply = conversation?.messages.find((m) => m.replyTo === request.messageId);
-  const states = new Set(conversation?.acknowledgements.filter((a) => a.messageId === request.messageId).map((a) => a.state));
+  const acks = conversation?.acknowledgements.filter((a) => a.messageId === request.messageId) ?? [];
+  const states = new Set(acks.map((a) => a.state));
   const state: TaskState = reply ? "completed" : states.has("failed") ? "failed" : states.size > 0 ? "working" : "submitted";
   const replyMessage = reply ? textMessage("agent", reply.content, reply.messageId) : undefined;
+  const reason = state === "failed" ? acks.find((a) => a.state === "failed")?.detail : undefined;
+  const statusMessage = replyMessage ?? (reason ? textMessage("agent", reason, `${request.messageId}-failed`) : undefined);
   return {
     kind: "task",
     id: request.messageId,
     contextId: request.conversationId,
-    status: { state, message: replyMessage, timestamp: new Date(reply?.createdAt ?? request.createdAt ?? Date.now()).toISOString() },
+    status: { state, message: statusMessage, timestamp: new Date(reply?.createdAt ?? request.createdAt ?? Date.now()).toISOString() },
     history: [textMessage("user", request.content, request.messageId), ...(replyMessage ? [replyMessage] : [])],
     artifacts: replyMessage ? [{ name: "reply", parts: replyMessage.parts, index: 0 }] : [],
   };
@@ -126,7 +129,7 @@ export function mountA2aGateway(app: Express, deps: A2aGatewayDeps): void {
       fail(RpcErrorCodes.INVALID_PARAMS, "No such session");
       return;
     }
-    const message = params["message"] as { contextId?: string; metadata?: { sender?: unknown } } | undefined;
+    const message = params["message"] as { contextId?: string; metadata?: { sender?: unknown; expectsResponse?: unknown } } | undefined;
     const content = textOf(message);
     if (!content) {
       fail(RpcErrorCodes.INVALID_PARAMS, "message.parts must carry text");
@@ -149,7 +152,8 @@ export function mountA2aGateway(app: Express, deps: A2aGatewayDeps): void {
       kind: "chat",
       content,
       requiresAck: true,
-      expectsResponse: true,
+      // A2A callers want an answer unless they say the message is only a notice.
+      expectsResponse: message?.metadata?.expectsResponse !== false,
       // Receivers drop messages from another channel namespace.
       identity: entry.identity,
     });

@@ -136,7 +136,8 @@ export class RegistryServer {
     });
 
     // After the gate: nobody without the token gets a body parsed.
-    this.app.use(express.json());
+    // Same limit as the WebSocket: at the default 100 KB a long answer was lost.
+    this.app.use(express.json({ limit: "1mb" }));
 
     // Dashboard static files
     if (existsSync(dashboardDir)) {

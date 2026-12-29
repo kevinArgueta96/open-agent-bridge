@@ -4,56 +4,57 @@ import chalk from "chalk";
 import { RegistryClient } from "../../client/registry-client.js";
 import { A2AClient } from "../../client/a2a-client.js";
 import { defaultRegistryUrl } from "../../client/remote-config.js";
-import { fail } from "../lib/errors.js";
+import type { Task } from "../../types/a2a.js";
+import { bridgeFor, type RegistryEntry } from "../../types/messages.js";
+import { fail, reasonOf } from "../lib/errors.js";
+import { isConnected, isSession, taskText, withProgress, writable } from "../lib/messages.js";
 
 export function registerBroadcastCommand(program: Command): void {
   program
     .command("broadcast <message>")
-    .description("Broadcast a message to all healthy registered agents")
+    .description(
+      "Send a message to every healthy agent, whatever its identity. Sessions (Claude Code, Codex…) get it as a notice and their answer is not awaited, but each notice starts a turn, which costs tokens",
+    )
     .option("--json", "Output as JSON")
     .option("--registry-url <url>", "Registry URL", defaultRegistryUrl())
     .action(async (message: string, options) => {
       const registry = new RegistryClient(options.registryUrl);
 
       try {
-        const agents = await registry.listAgents({ healthy: true });
+        if (!message.trim()) throw new Error("The message is empty");
+        const all = await registry.listAgents({ healthy: true });
+        // One message per receiver: two Codex sessions can share a bridge.
+        const targets = new Map(writable(all).map((agent) => [(bridgeFor(agent, all) ?? agent).agentId, agent]));
+        if (targets.size === 0) console.error(chalk.yellow("No healthy agents to broadcast to"));
 
-        if (agents.length === 0) {
-          console.log(chalk.yellow("No healthy agents to broadcast to"));
-          return;
-        }
-
-        if (!options.json) {
-          console.log(chalk.dim(`Broadcasting to ${agents.length} agents...`));
-        }
-
-        const results = await Promise.allSettled(
-          agents.map(async (agent) => {
-            const client = new A2AClient(agent.url);
-            const task = await client.sendTask({
-              message: { role: "user", parts: [{ type: "text", text: message }] },
-            });
-            return { agentId: agent.agentId, name: agent.name, task };
-          })
-        );
-
-        const formatted = results.map((r, i) => ({
-          agent: agents[i].name,
-          agentId: agents[i].agentId,
-          status: r.status,
-          result: r.status === "fulfilled" ? r.value.task : undefined,
-          error: r.status === "rejected" ? String(r.reason) : undefined,
-        }));
-
-        if (options.json) {
-          console.log(JSON.stringify(formatted, null, 2));
-          return;
-        }
-
-        for (const r of formatted) {
-          const icon = r.status === "fulfilled" ? chalk.green("✓") : chalk.red("✗");
-          console.log(`${icon} ${chalk.cyan(r.agent)}`);
-        }
+        // Everything about a target happens in here, reading its answer too: what
+        // one of them breaks must not hide the others, already messaged by then.
+        const send = async ([to, agent]: [string, RegistryEntry]) => {
+          let result: Task | undefined;
+          let error: string | undefined;
+          try {
+            result = isSession(agent)
+              ? await registry.sendToSession(to, message, { expectsResponse: false })
+              : await new A2AClient(agent.url).sendTask({ message: { role: "user", parts: [{ type: "text", text: message }] } });
+            if (!result?.status) throw new Error("The answer is not an A2A task");
+            if (result.status.state === "failed") error = taskText(result) || "The task failed";
+          } catch (err) {
+            error = reasonOf(err);
+          }
+          // Not process.exit: it could cut a long JSON short on a pipe.
+          if (error !== undefined) process.exitCode = 1;
+          if (!options.json) {
+            const icon = error === undefined ? chalk.green("✓") : chalk.red("✗");
+            // One line per target, also when the reason has several, and as soon as
+            // it is known: a slow agent must not hide who already got the message.
+            const outcome = error?.replace(/\s+/g, " ").trim() ?? (!isSession(agent) ? "answered" : isConnected(all.find((a) => a.agentId === to) ?? agent) ? "sent" : "sent, but it is not connected: it will see it when it reconnects");
+            if (process.stderr.isTTY) process.stderr.write("\r\x1b[K"); // the progress line
+            console.log(`${icon} ${chalk.cyan(agent.name)} (${agent.agentId})  ${outcome}`);
+          }
+          return { agent: agent.name, agentId: agent.agentId, status: error === undefined ? "fulfilled" : "rejected", result, error };
+        };
+        const results = await withProgress(`Broadcasting to ${targets.size} agents…`, Promise.all([...targets].map(send)));
+        if (options.json) console.log(JSON.stringify(results, null, 2));
       } catch (err) {
         fail(err, options.registryUrl);
       }

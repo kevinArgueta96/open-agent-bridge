@@ -10,7 +10,7 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Command } from "commander";
 import chalk from "chalk";
-import { ensureRegistry, DEFAULT_REGISTRY_PORT } from "../lib/runtime.js";
+import { ensureRegistry, defaultRegistryPort } from "../lib/runtime.js";
 import { buildMcpServerEntry, readMcpConfig, writeMcpConfig, defaultMcpMode } from "../lib/mcp-config.js";
 import { fail } from "../lib/errors.js";
 import { claudeSupportsInboxSocket } from "../../client/claude-inbox-socket.js";
@@ -21,7 +21,7 @@ export function registerLaunchCommand(program: Command): void {
     .description("Launch Claude Code wired to oab (registry + .mcp.json + native push)")
     .option("--identity <id>", "Channel namespace — only sessions sharing it see each other (default: global)")
     .option("--project <path>", "Project path (default: cwd)")
-    .option("-p, --port <number>", "Registry port", String(DEFAULT_REGISTRY_PORT))
+    .option("-p, --port <number>", "Registry port", String(defaultRegistryPort()))
     .option(
       "--legacy-channels",
       "Also pass --dangerously-load-development-channels (automatic on Claude Code < 2.1.224)",

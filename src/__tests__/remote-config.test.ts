@@ -14,7 +14,7 @@ import {
   resolveRemote,
   writeRemoteConfig,
 } from "../client/remote-config.js";
-import { ensureRegistry } from "../cli/lib/runtime.js";
+import { defaultRegistryPort, ensureRegistry } from "../cli/lib/runtime.js";
 
 describe("remote registry config", () => {
   let dir: string;
@@ -39,6 +39,14 @@ describe("remote registry config", () => {
 
     expect(clearRemoteConfig(env)).toBe(true);
     expect(clearRemoteConfig(env)).toBe(false);
+  });
+
+  it("starts the local registry on the port this shell's sessions use", () => {
+    expect(defaultRegistryPort(env)).toBe(4999);
+    env.AGENT_BRIDGE_REGISTRY_URL = "http://localhost:5199";
+    expect(defaultRegistryPort(env)).toBe(5199);
+    env.AGENT_BRIDGE_REGISTRY_URL = "http://10.0.0.5:5099"; // another machine's port says nothing about ours
+    expect(defaultRegistryPort(env)).toBe(4999);
   });
 
   it("keeps the saved file private", () => {

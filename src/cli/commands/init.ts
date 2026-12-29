@@ -9,7 +9,7 @@ import { resolve } from "node:path";
 import type { Command } from "commander";
 import chalk from "chalk";
 import * as p from "@clack/prompts";
-import { ensureRegistry, resolveCliEntry, DEFAULT_REGISTRY_PORT } from "../lib/runtime.js";
+import { ensureRegistry, resolveCliEntry, defaultRegistryPort } from "../lib/runtime.js";
 import {
   buildMcpServerEntry,
   buildCodexMcpAddArgs,
@@ -32,7 +32,7 @@ export function registerInitCommand(program: Command): void {
     .option("--identity <id>", "Channel namespace (default: global)")
     .option("--client <name>", "Client to set up (claude|codex|opencode|antigravity|pi); repeatable or comma-separated", collectClient, [])
     .option("--project <path>", "Project path (default: cwd)")
-    .option("-p, --port <number>", "Registry port", String(DEFAULT_REGISTRY_PORT))
+    .option("-p, --port <number>", "Registry port", String(defaultRegistryPort()))
     .option("--mode <mode>", "MCP command mode: linked|local (default: auto)")
     .option("-y, --yes", "Non-interactive: use flags/defaults without prompting")
     .action(async (options) => {

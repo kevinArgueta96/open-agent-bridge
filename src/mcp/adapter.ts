@@ -45,7 +45,7 @@ const HOST_INBOX_CLIENTS = new Set(["opencode", "pi"]);
 import { selectConversationsToClear } from "./clear-scope.js";
 import { RegistryServer } from "../registry/server.js";
 import type { RegistryEntry, AgentMessage, ChannelMessage, AgentRegistration } from "../types/messages.js";
-import { sameMachine } from "../types/messages.js";
+import { bridgeFor, pairedBridgeIds, sameMachine } from "../types/messages.js";
 import { defaultRegistryUrl, isLoopbackUrl, localHostName, machineIdSuffix } from "../client/remote-config.js";
 
 export interface McpAdapterOptions {
@@ -322,14 +322,13 @@ function formatAgentsSummary(agents: RegistryEntry[]): string {
   const runnableAgents = agents.filter((a) => a.entryType !== "client" || a.card.skills.length > 0);
   // Exclude internal infrastructure from the visible client list:
   //   - dashboard UI (agentId: client-dashboard-ui)
-  //   - the Codex bridge daemon (`app-server-bridge`) — it pairs 1:1 with an
-  //     inner client that already represents the same session, and routing to
-  //     the bridge is handled automatically by `resolveDeliverableTarget`.
+  //   - a bridge daemon listed next to the inner client of its session: routing
+  //     to it is automatic (`resolveDeliverableTarget`). A bridge alone stays.
+  const paired = pairedBridgeIds(agents);
   const clients = agents.filter((a) => {
     if (a.entryType !== "client") return false;
     if (a.card.skills.length !== 0) return false;
-    const peerType = getPeerType(a);
-    return peerType !== "dashboard-ui" && peerType !== "codex-bridge" && peerType !== "opencode-bridge";
+    return getPeerType(a) !== "dashboard-ui" && !paired.has(a.agentId);
   });
 
   return [
@@ -852,6 +851,21 @@ export class McpAgentBridge {
     }
   }
 
+  private isAddressedToMe(message: ChannelMessage): boolean {
+    return (
+      message.fromAgentId !== this.clientAgentId &&
+      this.clientProfile.acceptsChannelMessage(message, this.clientAgentId, {
+        siblingBridgeAgentIds: this.siblingBridgeAgentIds,
+        selfIdentity: this.options.identity,
+      })
+    );
+  }
+
+  /** The registry hands every session all conversations; this one takes part in few. */
+  private isOwnConversation(messages: ChannelMessage[]): boolean {
+    return messages.some((m) => m.fromAgentId === this.clientAgentId || this.isAddressedToMe(m));
+  }
+
   /** Fetch all conversations from the registry HTTP endpoint and seed the local store.
    *  Also replays any unsurfaced messages after WS reconnection.
    *
@@ -1281,7 +1295,7 @@ export class McpAgentBridge {
           "Syncs automatically from the registry before returning so the view is always current.",
         inputSchema: {
           expiredOnly: z.boolean().optional().describe("Show only locally expired conversations awaiting reply"),
-          pendingOnly: z.boolean().optional().describe("Show only conversations awaiting reply (default: true). Set false for the GLOBAL view of all tracked conversations."),
+          pendingOnly: z.boolean().optional().describe("Show only conversations awaiting reply (default: true). Set false for the GLOBAL view of all tracked conversations, other sessions' included (those have no replyWith: they are not yours to answer)."),
           limit: z.coerce.number().optional().describe("Max conversations returned (default: 25). Protects against context saturation when many are pending."),
           includeMessages: z.boolean().optional().describe("Include each conversation's FULL message history (default: false — only previews + replyWith are returned, to keep the inbox light). Set true (ideally with a narrow view) to read full threads."),
         },
@@ -1292,9 +1306,9 @@ export class McpAgentBridge {
           await this.syncRegistryToLocalStore();
 
           const allConversations = expiredOnly
-            ? this.conversationService.listExpiredSnapshots(limit)
+            ? this.conversationService.listExpiredSnapshots(Infinity).filter((s) => this.isOwnConversation(s.messages))
             : pendingOnly
-              ? this.conversationService.listPendingSnapshots()
+              ? this.conversationService.listPendingSnapshots().filter((s) => this.isOwnConversation(s.messages))
               : this.conversationService.listRecentSnapshots(limit);
           // Bound the payload: even with hundreds pending, never flood the agent's
           // context. Newest-first so the most relevant are shown; the rest are
@@ -1343,9 +1357,10 @@ export class McpAgentBridge {
           };
 
           const payload = conversations.map((snapshot) => {
-            // Find the latest inbound pending message (not from self) to surface reply context
+            // Latest pending message for THIS session. The global view also shows
+            // other sessions' threads: a replyWith there would invite answering for them.
             const latestInbound = snapshot.pendingMessages
-              .filter((m) => m.fromAgentId !== this.clientAgentId)
+              .filter((m) => this.isAddressedToMe(m))
               .at(-1);
 
             const routedReplyAgentId = latestInbound
@@ -1461,7 +1476,9 @@ export class McpAgentBridge {
         try {
           await this.syncRegistryToLocalStore();
           const tracked = this.conversationService
-            .listRecentSnapshots(1000)
+            .listRecentSnapshots(Infinity)
+            // Suppressing hides the thread from every session, not just this one.
+            .filter((s) => this.isOwnConversation(s.messages))
             .map((s) => ({ conversationId: s.conversation.conversationId, status: s.status }));
           const ids = selectConversationsToClear(tracked, scope);
 
@@ -1665,30 +1682,11 @@ export class McpAgentBridge {
    *  Returns the original entry unchanged for Claude Code / Antigravity targets and
    *  for entries that are already a bridge. */
   private async resolveDeliverableTarget(target: RegistryEntry): Promise<RegistryEntry> {
-    const clientVersion = target.clientInfo?.clientVersion ?? "";
-    const clientName = (target.clientInfo?.clientName ?? "").toLowerCase();
-    const isBridge =
-      clientVersion === "app-server-bridge" || clientVersion === "opencode-plugin-bridge";
-    const isCodex = clientName.includes("codex");
-    const isOpenCode = clientName === "opencode" || clientName.includes("opencode");
-
-    if ((!isCodex && !isOpenCode) || isBridge) return target;
-
     try {
-      const all = await this.registry.listAgents();
-      const bridge = all.find(
-        (e) =>
-          e.entryType === "client" &&
-          e.projectPath === target.projectPath &&
-          sameMachine(e, target) &&
-          // Same client only: a Codex bridge on this project is another agent to OpenCode.
-          (isCodex
-            ? e.clientInfo?.clientVersion === "app-server-bridge" || e.clientInfo?.clientVersion === "acp-bridge"
-            : e.clientInfo?.clientVersion === "opencode-plugin-bridge"),
-      );
+      const bridge = bridgeFor(target, await this.registry.listAgents());
       if (bridge) {
         console.error(
-          `[MCP] Auto-redirect ${target.agentId.slice(0, 24)} (${clientName} inner client) ` +
+          `[MCP] Auto-redirect ${target.agentId.slice(0, 24)} (${target.clientInfo?.clientName} inner client) ` +
             `→ ${bridge.agentId.slice(0, 24)} (bridge) — bridge injects the turn into the CLI.`,
         );
         return bridge;

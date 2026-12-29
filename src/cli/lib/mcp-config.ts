@@ -114,6 +114,18 @@ export function writeCodexProjectConfig(
   return { path, written: true };
 }
 
+/** Flags that let the MCP client inside Codex reach the same registry as its
+ *  bridge. Codex hides its environment from MCP servers unless `env_vars` names
+ *  the variable. Flags, not a config file: the choice is only for this run, and
+ *  naming the variables keeps the token out of the command line. The command
+ *  goes too, because Codex rejects a server without one. */
+export function codexConnectionArgs(env: NodeJS.ProcessEnv): string[] {
+  const names = ["AGENT_BRIDGE_REGISTRY_URL", "AGENT_BRIDGE_TOKEN", "AGENT_BRIDGE_MACHINE_KEY", "AGENT_BRIDGE_HOST"].filter((n) => env[n]);
+  if (names.length === 0) return [];
+  const { command, args } = buildMcpServerEntry();
+  return Object.entries({ command, args, env_vars: names }).flatMap(([key, value]) => ["-c", `mcp_servers.${MCP_SERVER_NAME}.${key}=${JSON.stringify(value)}`]);
+}
+
 interface McpConfigFile {
   mcpServers?: Record<string, unknown>;
   [key: string]: unknown;

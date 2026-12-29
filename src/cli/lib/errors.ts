@@ -4,6 +4,12 @@ import { RegistryError } from "../../client/registry-client.js";
 import { isSharedRegistry } from "../../client/remote-config.js";
 import { DEFAULT_REGISTRY_PORT } from "./runtime.js";
 
+/** `fetch` only says "fetch failed"; what went wrong is in its cause. */
+export function reasonOf(err: unknown): string {
+  const { message, cause } = err as Error & { cause?: { message?: string; code?: string } };
+  return cause?.message || cause?.code || message || String(err);
+}
+
 export function describeError(err: unknown, registryUrl: string): { message: string; hint?: string } {
   const message = err instanceof Error ? err.message : String(err);
   if (!(err instanceof RegistryError)) return { message };

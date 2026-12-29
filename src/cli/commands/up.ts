@@ -10,7 +10,7 @@ import {
   stopDaemon,
   readPid,
   isPidAlive,
-  DEFAULT_REGISTRY_PORT,
+  defaultRegistryPort,
 } from "../lib/runtime.js";
 import { defaultRegistryUrl, isSharedRegistry } from "../../client/remote-config.js";
 import { reportError } from "../lib/errors.js";
@@ -19,7 +19,7 @@ export function registerUpCommand(program: Command): void {
   program
     .command("up")
     .description("Start the registry in the background (idempotent) — no dedicated terminal needed")
-    .option("-p, --port <number>", "Registry port", String(DEFAULT_REGISTRY_PORT))
+    .option("-p, --port <number>", "Registry port", String(defaultRegistryPort()))
     .action(async (options) => {
       const port = Number(options.port);
       const remote = defaultRegistryUrl();

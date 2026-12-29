@@ -1,4 +1,7 @@
 // Client for querying the local registry
+import { randomUUID } from "node:crypto";
+import type { Task } from "../types/a2a.js";
+import { isJsonRpcError, type JsonRpcResponse, type JsonRpcSuccessResponse } from "../types/jsonrpc.js";
 import type { RegistryEntry, AgentListFilter } from "../types/messages.js";
 import { defaultRegistryUrl, registryFetch } from "./remote-config.js";
 
@@ -128,6 +131,42 @@ export class RegistryClient {
     if (res.status === 404) return undefined;
     if (!res.ok) throw new RegistryError("failed", `Registry error: ${res.status}`);
     return res.json() as Promise<import("../types/messages.js").ChannelConversationSnapshot>;
+  }
+
+  /** Message a client session through the registry's A2A gateway. The task id is
+   *  the message id; poll getSessionTask for the answer. */
+  async sendToSession(agentId: string, text: string, options: { expectsResponse?: boolean } = {}): Promise<Task> {
+    return this.gateway(agentId, "message/send", {
+      message: {
+        kind: "message",
+        messageId: randomUUID(),
+        role: "user",
+        parts: [{ kind: "text", text }],
+        metadata: { sender: "oab CLI", expectsResponse: options.expectsResponse ?? true },
+      },
+    }).catch((err) => {
+      if (!(err instanceof RegistryError) || err.kind !== "timeout") throw err;
+      // The request got there; only its answer is missing. Sending again could start a second turn.
+      throw new RegistryError("timeout", `${err.message}. The message may have been delivered: check before sending it again`);
+    });
+  }
+
+  async getSessionTask(agentId: string, taskId: string): Promise<Task> {
+    return this.gateway(agentId, "tasks/get", { id: taskId });
+  }
+
+  private async gateway(agentId: string, method: string, params: unknown): Promise<Task> {
+    const res = await this.request(`/a2a/${encodeURIComponent(agentId)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: randomUUID(), method, params }),
+    });
+    // An unknown session comes with HTTP 200: a 404 is a registry without the gateway.
+    if (res.status === 404) throw new RegistryError("failed", "The registry is too old to reach sessions. Update oab where it runs and restart it");
+    if (!res.ok) throw new RegistryError("failed", `Registry error: ${res.status}`);
+    const body = (await res.json()) as JsonRpcResponse;
+    if (isJsonRpcError(body)) throw new RegistryError("failed", body.error.message); // comes with HTTP 200
+    return (body as JsonRpcSuccessResponse).result as Task;
   }
 
   async isAvailable(): Promise<boolean> {

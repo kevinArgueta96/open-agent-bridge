@@ -29,7 +29,7 @@ const SECTIONS: Record<string, Record<string, string>> = {
   "Registry and maintenance": {
     registry: "Run or stop the registry server",
     remote: "Use a registry shared with other machines",
-    health: "Check agents that serve HTTP",
+    health: "Check agents and sessions",
     prune: "Remove dead sessions",
     mcp: "MCP adapter and .mcp.json",
     start: "Start an agent server for a project",
