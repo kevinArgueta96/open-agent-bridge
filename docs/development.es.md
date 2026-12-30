@@ -70,6 +70,9 @@ pnpm run build
 Salida:
 
 - TypeScript compilado a `dist/`
+- el CLI y el adapter MCP empaquetados en `dist/cli/index.js` y `dist/cli/chunks/`
+
+Los archivos que se distribuyen se buscan desde `packageRoot` (`src/package-root.ts`), nunca desde `import.meta.url`: al empaquetar, los módulos cambian de carpeta. Node guarda el código compilado en `~/.cache/open-agent-bridge/compile`; se puede borrar sin riesgo.
 
 ### Dashboard
 

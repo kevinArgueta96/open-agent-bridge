@@ -2,7 +2,6 @@
 import { resolve } from "node:path";
 import type { Command } from "commander";
 import chalk from "chalk";
-import { McpAgentBridge } from "../../mcp/adapter.js";
 import {
   MCP_SERVER_NAME,
   buildMcpServerEntry,
@@ -28,6 +27,7 @@ export function registerMcpCommand(program: Command): void {
     .option("--identity <id>", "Channel namespace — only sessions sharing it see each other (default: global)")
     .option("--no-auto", "Disable auto-start of registry (require manual setup)")
     .action(async (options) => {
+      const { McpAgentBridge } = await import("../../mcp/adapter.js");
       const bridge = new McpAgentBridge({
         registryUrl: options.registryUrl,
         auto: options.auto !== false,
@@ -44,6 +44,7 @@ export function registerMcpCommand(program: Command): void {
     .option("-p, --port <number>", "HTTP port", "6000")
     .option("--registry-url <url>", "Registry URL", defaultRegistryUrl())
     .action(async (options) => {
+      const { McpAgentBridge } = await import("../../mcp/adapter.js");
       const bridge = new McpAgentBridge({
         registryUrl: options.registryUrl,
       });

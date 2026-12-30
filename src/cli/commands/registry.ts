@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Command } from "commander";
 import chalk from "chalk";
-import { RegistryServer } from "../../registry/server.js";
+import type { RegistryServer } from "../../registry/server.js";
 import { RegistryClient } from "../../client/registry-client.js";
 import { isRegistryUp, startDaemon, stopDaemon, DEFAULT_REGISTRY_PORT } from "../lib/runtime.js";
 import { defaultRegistryUrl } from "../../client/remote-config.js";
@@ -47,6 +47,7 @@ export function registerRegistryCommand(program: Command): void {
       try {
         // Binding is not proof: a registry from an older version may hold ::1 on this port.
         if (await isRegistryUp(`http://localhost:${port}`)) throw new Error(`A registry is already running on http://localhost:${port}`);
+        const { RegistryServer } = await import("../../registry/server.js");
         server = new RegistryServer(port, { host, token, publicUrl: options.publicUrl });
         await server.start();
       } catch (err) {

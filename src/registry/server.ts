@@ -2,9 +2,10 @@
 import { createServer } from "node:http";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { existsSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import express from "express";
 import { WebSocketServer, WebSocket } from "ws";
+import { packageRoot } from "../package-root.js";
 import { AgentStore } from "./store.js";
 import { RegistryEventBus } from "./events.js";
 import { ChannelStore, registryDbPath } from "./channel-store.js";
@@ -30,19 +31,11 @@ const CONVERSATION_RETENTION_MS = 30 * 24 * 60 * 60_000; // 30 days
 const TERMINAL_SWEEP_INTERVAL_MS = 5 * 60_000; // every 5 min
 const TERMINAL_RETENTION_MS = 60 * 60_000; // keep resolved threads 60 min
 
-// Resolve the built dashboard. In a production/global install it ships next to
-// the compiled server at dist/dashboard (`build:all` copies it there). In dev
-// (tsx from src/) it lives at <repo>/dashboard/dist. Prefer the shipped copy and
-// fall back to the dev path so both `node dist/...` and `pnpm dev` serve assets.
-// fileURLToPath (not URL.pathname): pathname leaves spaces percent-encoded
-// ("10.%20PERSONAL"), so existsSync fails on any repo path containing a space.
-const dashboardDir =
-  [
-    new URL("../dashboard", import.meta.url), // dist/registry -> dist/dashboard (shipped)
-    new URL("../../dashboard/dist", import.meta.url), // src/registry -> <repo>/dashboard/dist (dev)
-  ]
-    .map((u) => fileURLToPath(u))
-    .find((p) => existsSync(p)) ?? fileURLToPath(new URL("../dashboard", import.meta.url));
+// The built dashboard: `build:all` copies it to dist/dashboard, the only copy a
+// global install has. Without it, use the dashboard's own build output.
+const shippedDashboard = join(packageRoot, "dist/dashboard");
+const devDashboard = join(packageRoot, "dashboard/dist");
+const dashboardDir = !existsSync(shippedDashboard) && existsSync(devDashboard) ? devDashboard : shippedDashboard;
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
 

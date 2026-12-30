@@ -1316,7 +1316,8 @@ oab ask web-app "Which endpoint creates a payment?"
 
 | Script | Command | Description |
 | :--- | :--- | :--- |
-| `build` | `tsc` + plugin copy | Compile TypeScript to `dist/` and copy the OpenCode plugin files (`agent-bridge.ts`, `tui.ts`) and the pi extension into `dist/client/`. |
+| `build` | `tsc` + plugin copy + `bundle` | Compile TypeScript to `dist/`, copy the OpenCode plugin files (`agent-bridge.ts`, `tui.ts`) and the pi extension into `dist/client/`, and bundle the CLI. |
+| `bundle` | `esbuild` | Bundle `dist/cli/index.js` and its dependencies into `dist/cli/chunks/`, so the CLI and the MCP adapter start faster. Part of `build`. |
 | `dev` | `tsx src/cli/index.ts` | Run CLI from source without building. |
 | `start` | `node dist/cli/index.js` | Run the compiled CLI. |
 | `clean` | `rm -rf dist` | Delete build output. |

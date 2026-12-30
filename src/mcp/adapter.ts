@@ -43,7 +43,7 @@ import { readAgyConversation, sendUserCascadeMessage } from "../client/antigravi
 /** Clients whose in-process component (plugin / extension) opens a host inbox socket. */
 const HOST_INBOX_CLIENTS = new Set(["opencode", "pi"]);
 import { selectConversationsToClear } from "./clear-scope.js";
-import { RegistryServer } from "../registry/server.js";
+import type { RegistryServer } from "../registry/server.js";
 import type { RegistryEntry, AgentMessage, ChannelMessage, AgentRegistration } from "../types/messages.js";
 import { bridgeFor, pairedBridgeIds, sameMachine } from "../types/messages.js";
 import { defaultRegistryUrl, isLoopbackUrl, localHostName, machineIdSuffix } from "../client/remote-config.js";
@@ -980,6 +980,7 @@ export class McpAgentBridge {
 
       // Auto-start embedded registry
       console.error("[MCP] No registry found — starting embedded registry on :4999");
+      const { RegistryServer } = await import("../registry/server.js");
       this.embeddedRegistry = new RegistryServer();
       await this.embeddedRegistry.start();
     }

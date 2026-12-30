@@ -17,7 +17,8 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "tsc && cp src/client/opencode-plugin/agent-bridge.ts src/client/opencode-plugin/tui.ts dist/client/opencode-plugin/ && cp src/client/opencode-plugin/package.json dist/client/opencode-plugin/package.json && mkdir -p dist/client/pi-extension && cp src/client/pi-extension/agent-bridge.ts dist/client/pi-extension/agent-bridge.ts",
+    "build": "tsc && cp src/client/opencode-plugin/agent-bridge.ts src/client/opencode-plugin/tui.ts dist/client/opencode-plugin/ && cp src/client/opencode-plugin/package.json dist/client/opencode-plugin/package.json && mkdir -p dist/client/pi-extension && cp src/client/pi-extension/agent-bridge.ts dist/client/pi-extension/agent-bridge.ts && pnpm run bundle",
+    "bundle": "rm -rf dist/cli/chunks && esbuild dist/cli/index.js --bundle --splitting --platform=node --format=esm --target=node22 --outdir=dist/cli --chunk-names=chunks/[name]-[hash] --allow-overwrite --log-level=warning \"--banner:js=import { createRequire as oabRequire } from 'node:module'; const require = oabRequire(import.meta.url);\"",
     "dev": "tsx src/cli/index.ts",
     "start": "node dist/cli/index.js",
     "clean": "rm -rf dist",
@@ -48,6 +49,7 @@
     "@types/node": "^22.20.8",
     "@types/uuid": "^10.0.0",
     "@types/ws": "^8.18.2",
+    "esbuild": "^0.28.2",
     "tsx": "^4.23.16",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12"

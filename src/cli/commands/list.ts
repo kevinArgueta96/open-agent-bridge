@@ -2,7 +2,6 @@
 import type { Command } from "commander";
 import chalk from "chalk";
 import { RegistryClient } from "../../client/registry-client.js";
-import { getPeerTypeLabel } from "../../mcp/adapter.js";
 import { pairedBridgeIds } from "../../types/messages.js";
 import { defaultRegistryUrl } from "../../client/remote-config.js";
 import { fail } from "../lib/errors.js";
@@ -32,6 +31,7 @@ export function registerListCommand(program: Command): void {
           return;
         }
 
+        const { getPeerTypeLabel } = await import("../../mcp/adapter.js");
         // A bridge next to its session is plumbing: showing both makes one Codex
         // look like two peers. A bridge alone is the only entry of its session.
         const paired = pairedBridgeIds(all);

@@ -2,9 +2,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { resolveTarget, taskText, waitForReply } from "../cli/lib/messages.js";
-import { RegistryClient } from "../client/registry-client.js";
+import { RegistryClient, RegistryError } from "../client/registry-client.js";
 import { RegistryServer } from "../registry/server.js";
 import type { Task } from "../types/a2a.js";
 import { bridgeFor, type RegistryEntry } from "../types/messages.js";
@@ -79,6 +79,36 @@ describe("messages to a session", () => {
     const thread = await registry.getChannelConversation(sent.contextId as string);
     expect(thread?.messages.map((m) => m.content)).toEqual(["how is it going?", "two done"]);
     expect(thread?.messages[0]?.expectsResponse).toBe(true);
+  });
+
+  it("sees the answer soon after it is stored", async () => {
+    const sent = await registry.sendToSession("client-codex-1", "quick one");
+    const answer = waitForReply(registry, "client-codex-1", sent, 5_000);
+    await new Promise((r) => setTimeout(r, 50));
+    await post("/channel/messages", {
+      conversationId: sent.contextId, replyTo: sent.id, fromAgentId: "client-codex-1", toAgentId: "a2a-gateway", kind: "chat", content: "done",
+    });
+    const stored = Date.now();
+    expect((await answer).status.state).toBe("completed");
+    expect(Date.now() - stored).toBeLessThan(400);
+  });
+
+  it("survives a registry that is away for a few seconds, but not for good", async () => {
+    const sent = { id: "t", status: { state: "submitted" } } as Task;
+    const down = () => { throw new RegistryError("down", "down"); };
+    let polls = 0;
+    const back = { getSessionTask: async () => (++polls <= 20 ? down() : { ...sent, status: { state: "completed" } }) } as unknown as RegistryClient;
+    vi.useFakeTimers();
+    try {
+      const answered = waitForReply(back, "a", sent, 60_000);
+      await vi.advanceTimersByTimeAsync(6_000);
+      expect((await answered).status.state).toBe("completed");
+      const lost = waitForReply({ getSessionTask: async () => down() } as unknown as RegistryClient, "a", sent, 60_000).catch((e) => e);
+      await vi.advanceTimersByTimeAsync(12_000);
+      expect(await lost).toBeInstanceOf(RegistryError);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("gives the task back unfinished when time runs out", async () => {

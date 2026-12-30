@@ -1,8 +1,8 @@
 // The `oab` program. Loaded by index.ts once lib/startup.ts has run.
 import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { Command } from "commander";
+import { packageRoot } from "../package-root.js";
 import { formatHelp } from "./lib/help.js";
 import { registerInitCommand } from "./commands/init.js";
 import { registerUpCommand } from "./commands/up.js";
@@ -26,12 +26,9 @@ import { registerPiCommand } from "./commands/pi.js";
 import { registerPromptCommand } from "./commands/prompt.js";
 import { registerRemoteCommand } from "./commands/remote.js";
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-
 function readVersion(): string {
   try {
-    // dist/cli/program.js → ../../package.json (package root)
-    const pkg = JSON.parse(readFileSync(resolve(__dirname, "../../package.json"), "utf-8")) as { version?: string };
+    const pkg = JSON.parse(readFileSync(join(packageRoot, "package.json"), "utf-8")) as { version?: string };
     return pkg.version ?? "0.0.0";
   } catch {
     return "0.0.0";

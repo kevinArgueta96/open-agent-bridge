@@ -9,7 +9,7 @@ import { CodexTmuxBridgeService } from "../../client/codex-tmux-bridge-service.j
 import { detectCurrentTmuxBinding } from "../../client/codex-tmux.js";
 import { readCurrentCodexSession, writeCurrentCodexSession } from "../../client/codex-session-files.js";
 import { CodexAppServerBridge } from "../../client/codex-app-server-bridge.js";
-import { RegistryServer } from "../../registry/server.js";
+import type { RegistryServer } from "../../registry/server.js";
 import { RegistryClient } from "../../client/registry-client.js";
 import { buildMcpServerEntry, writeCodexProjectConfig } from "../lib/mcp-config.js";
 import { defaultRegistryUrl, isLoopbackUrl } from "../../client/remote-config.js";
@@ -80,6 +80,7 @@ export function registerCodexCommand(program: Command): void {
         if (!isLoopbackUrl(registryUrl)) fail(err, registryUrl);
         console.log(chalk.yellow("→") + " Registry not found — starting embedded registry…");
         const registryPort = Number(new URL(registryUrl).port) || 4999;
+        const { RegistryServer } = await import("../../registry/server.js");
         embeddedRegistry = new RegistryServer(registryPort);
         await embeddedRegistry.start();
         console.log(chalk.green("✓") + " Embedded registry started on :" + registryPort);
