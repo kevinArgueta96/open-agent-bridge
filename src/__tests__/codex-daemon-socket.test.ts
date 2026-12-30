@@ -21,7 +21,7 @@ interface FakeDaemon {
 
 function fakeDaemon(
   dir: string,
-  threads: Array<{ id: string; cwd: string; status: string; parentThreadId?: string; source?: unknown; recencyAt?: number }>,
+  threads: Array<{ id: string; cwd: string; status: string; parentThreadId?: string; ephemeral?: boolean; source?: unknown; recencyAt?: number }>,
   { silent = false, idleDuringRead = false, dropOnTurn = false }: { silent?: boolean; idleDuringRead?: boolean; dropOnTurn?: boolean } = {},
 ): Promise<FakeDaemon> {
   const socketPath = join(dir, "d.sock");
@@ -104,6 +104,17 @@ describe("deliverViaCodexDaemon", () => {
       { id: MINE, cwd: "/proj", status: "idle", recencyAt: 100 },
       { id: v7(T0 + 60_000), cwd: "/proj", status: "idle", recencyAt: 200, parentThreadId: MINE },
       { id: v7(T0 + 90_000), cwd: "/proj", status: "idle", recencyAt: 300, source: { subAgent: "review" } },
+    ]);
+    const ok = await deliverViaCodexDaemon("x", { cwd: "/proj", socketPath: daemon.socketPath });
+    expect(ok).toBe(true);
+    expect(daemon.turnStarts.map((t) => t.threadId)).toEqual([MINE]);
+  });
+
+  it("ignores the hidden thread Codex names the conversation with", async () => {
+    // Real shape from a 0.163 daemon: no parent, a plain source, and always the most recent.
+    daemon = await fakeDaemon(dir, [
+      { id: MINE, cwd: "/proj", status: "idle", recencyAt: 100, source: "vscode" },
+      { id: v7(T0 + 3_000), cwd: "/proj", status: "idle", recencyAt: 200, source: "vscode", ephemeral: true },
     ]);
     const ok = await deliverViaCodexDaemon("x", { cwd: "/proj", socketPath: daemon.socketPath });
     expect(ok).toBe(true);
