@@ -83,6 +83,9 @@ describe("the delegation guide", () => {
       // Sent without `expectsResponse`, a template must not read as a notice.
       expect(inferExpectsResponse(template)).toBe(true);
     }
+    for (const recipe of ["Solo", "Build and review", "Parallel research", "Fix loop", "Second opinion", "Chain", "Handoff"]) {
+      expect(guide).toContain(`**${recipe}**`);
+    }
     const all = await call(alice, "agent_bridge_guide", {});
     expect(all).toContain('topic="delegation"');
     expect(all).not.toContain("ROLE: executor");

@@ -620,7 +620,19 @@ The MCP `instructions` block intentionally stays compact. The deeper guide — p
 - **Claude Code, Codex, agy:** `plugins/open-agent-bridge/skills/agent-bridge/SKILL.md`, shipped by the shared plugin.
 - **OpenCode:** `.opencode/skills/open-agent-bridge/SKILL.md` (project-local, auto-scanned by OpenCode), with a `references/` folder covering peer types, send/reply patterns, delivery states, routing rules, the troubleshooting ladder, and the injection prompt contract.
 
-A second skill, `delegate-work`, is for coordinating several sessions: one coordinates, only one writes in each folder, and another one reviews. It loads the templates (executor, reviewer, researcher, handoff) from `agent_bridge_guide(topic="delegation")`, so every client uses the same ones. Ask for it in plain words, for example: *"use oab to have Codex make this change and OpenCode review it"*.
+A second skill, `delegate-work`, is for coordinating several sessions: one coordinates, only one writes in each folder, and another one reviews. It loads the recipes and templates from `agent_bridge_guide(topic="delegation")`, so every client uses the same ones. Ask for it in plain words, for example: *"use oab to have Codex make this change and OpenCode review it"*.
+
+The agent picks a recipe, tells you who would do what, and starts when you agree. You can also name one:
+
+| Recipe | For |
+| :--- | :--- |
+| Solo | Small work, or steps that depend on each other: nothing is delegated |
+| Build and review | A code change: one session writes, another reviews |
+| Parallel research | Several independent questions, one per session |
+| Fix loop | A result a command can check: write, check, correct, at most 2 rounds |
+| Second opinion | A decision in doubt: a different program or model answers without knowing the first view |
+| Chain | Steps across repositories: each result goes into the next message |
+| Handoff | Someone else finishes the work |
 
 The same content can also be queried at runtime from any client via the `agent_bridge_guide` MCP tool — useful for agents that don't load skill files.
 
