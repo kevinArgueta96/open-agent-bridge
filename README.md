@@ -620,6 +620,8 @@ The MCP `instructions` block intentionally stays compact. The deeper guide — p
 - **Claude Code, Codex, agy:** `plugins/open-agent-bridge/skills/agent-bridge/SKILL.md`, shipped by the shared plugin.
 - **OpenCode:** `.opencode/skills/open-agent-bridge/SKILL.md` (project-local, auto-scanned by OpenCode), with a `references/` folder covering peer types, send/reply patterns, delivery states, routing rules, the troubleshooting ladder, and the injection prompt contract.
 
+A second skill, `delegate-work`, is for coordinating several sessions: one coordinates, only one writes in each folder, and another one reviews. It loads the templates (executor, reviewer, researcher, handoff) from `agent_bridge_guide(topic="delegation")`, so every client uses the same ones. Ask for it in plain words, for example: *"use oab to have Codex make this change and OpenCode review it"*.
+
 The same content can also be queried at runtime from any client via the `agent_bridge_guide` MCP tool — useful for agents that don't load skill files.
 
 ---
@@ -695,8 +697,8 @@ Read the usage guide exposed by the MCP server itself. This is the quickest way 
 
 ```
 Parameters:
-  topic?  "overview" | "setup" | "send" | "reply" | "acks" | "troubleshooting" | "all"
-          Section to return (default: "all")
+  topic?  "overview" | "setup" | "send" | "reply" | "acks" | "troubleshooting" | "delegation" | "all"
+          Section to return (default: "all", which leaves "delegation" out)
 ```
 
 #### `list_agents`

@@ -9,6 +9,8 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { RegistryClient } from "../client/registry-client.js";
+import { inferExpectsResponse } from "../mcp/adapter.js";
+import { delegationTemplates } from "../mcp/delegation-guide.js";
 import { RegistryServer } from "../registry/server.js";
 import type { RegistryEntry } from "../types/messages.js";
 
@@ -70,6 +72,20 @@ afterAll(async () => {
   await registry?.stop();
   process.env["HOME"] = realHome;
   rmSync(home, { recursive: true, force: true });
+});
+
+describe("the delegation guide", () => {
+  it("is a topic of its own, with templates that ask for an answer", async () => {
+    const guide = await call(alice, "agent_bridge_guide", { topic: "delegation" });
+    for (const template of Object.values(delegationTemplates)) {
+      expect(guide).toContain(template);
+      // Sent without `expectsResponse`, a template must not read as a notice.
+      expect(inferExpectsResponse(template)).toBe(true);
+    }
+    const all = await call(alice, "agent_bridge_guide", {});
+    expect(all).toContain('topic="delegation"');
+    expect(all).not.toContain("ROLE: executor");
+  });
 });
 
 describe("channel_inbox and channel_clear", () => {

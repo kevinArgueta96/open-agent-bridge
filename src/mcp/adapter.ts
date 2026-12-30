@@ -43,6 +43,7 @@ import { readAgyConversation, sendUserCascadeMessage } from "../client/antigravi
 /** Clients whose in-process component (plugin / extension) opens a host inbox socket. */
 const HOST_INBOX_CLIENTS = new Set(["opencode", "pi"]);
 import { selectConversationsToClear } from "./clear-scope.js";
+import { delegationGuide } from "./delegation-guide.js";
 import type { RegistryServer } from "../registry/server.js";
 import type { RegistryEntry, AgentMessage, ChannelMessage, AgentRegistration } from "../types/messages.js";
 import { bridgeFor, pairedBridgeIds, sameMachine } from "../types/messages.js";
@@ -208,6 +209,7 @@ type AgentBridgeGuideTopic =
   | "reply"
   | "acks"
   | "troubleshooting"
+  | "delegation"
   | "all";
 
 function buildAgentBridgeGuide(topic: AgentBridgeGuideTopic): string {
@@ -223,6 +225,8 @@ function buildAgentBridgeGuide(topic: AgentBridgeGuideTopic): string {
       "- `message_client_session(...)`: proactively send a message to another client session.",
       "- `channel_inbox(pendingOnly=true)`: inspect inbound pending conversations and get `replyWith` values.",
       "- `reply(...)`: respond to an inbound pending message using `replyWith` verbatim.",
+      "",
+      "To hand work to other sessions (executor, reviewer, researcher, handoff), read `agent_bridge_guide(topic=\"delegation\")` first.",
       "",
       "Every client receives a message as a new turn in its live session: Claude Code (≥ 2.1.224) through its inbox socket, Codex (≥ 0.162) through its app-server daemon, OpenCode 2 and pi through their plugin / extension, and `agy` through its language server once the session is attached. The receiver answers with `reply`. A Codex session started with `oab codex start` also registers a bridge daemon; routing then auto-redirects its inner client to the bridge. OpenCode sessions auto-create channels with all visible peers on startup.",
     ].join("\n"),
@@ -300,6 +304,7 @@ function buildAgentBridgeGuide(topic: AgentBridgeGuideTopic): string {
       "- `channel_inbox(pendingOnly=true)` is empty: message was fire-and-forget, already answered, expired/failed, or not addressed to this session.",
       "- Agent answers when it should not: pass `expectsResponse=false` explicitly and phrase the message as FYI/no-response.",
     ].join("\n"),
+    delegation: delegationGuide,
   };
 
   if (topic === "all") {
@@ -433,7 +438,7 @@ export class McpAgentBridge {
         instructions:
           "open-agent-bridge — multi-agent communication hub.\n\n" +
           "Tools:\n" +
-          "  • agent_bridge_guide(topic='all') — usage guide for setup, sending, replies, ACK states, and troubleshooting.\n" +
+          "  • agent_bridge_guide(topic='all') — usage guide for setup, sending, replies, ACK states, and troubleshooting; topic='delegation' has the templates to hand work to other sessions.\n" +
           "  • list_agents(includeClients=true) — discover peers; client-session rows include a peer-type label " +
           "such as `[Claude Code]`, `[Codex inner]`, `[OpenCode]`, `[pi]`, or `[Antigravity inner]`.\n" +
           "  • message_client_session(clientId | project, message) — message a peer (one thread per pair of agents). " +
@@ -1224,12 +1229,13 @@ export class McpAgentBridge {
       {
         description:
           "Read the open-agent-bridge MCP usage guide. " +
-          "Use this when you need setup instructions, send/reply workflow, `expectsResponse` semantics, delivery ACK meanings, or troubleshooting.",
+          "Use this when you need setup instructions, send/reply workflow, `expectsResponse` semantics, delivery ACK meanings, or troubleshooting, " +
+          "and topic 'delegation' before splitting work between sessions or asking another one to do, review or research something.",
         inputSchema: {
           topic: z
-            .enum(["overview", "setup", "send", "reply", "acks", "troubleshooting", "all"])
+            .enum(["overview", "setup", "send", "reply", "acks", "troubleshooting", "delegation", "all"])
             .optional()
-            .describe("Guide section to return (default: all)."),
+            .describe("Guide section to return (default: all, which leaves delegation out)."),
         },
       },
       async ({ topic = "all" }) => ({

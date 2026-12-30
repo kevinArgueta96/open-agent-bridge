@@ -55,6 +55,10 @@ pnpm biome check src/ --diagnostic-level=error
 env -u CLAUDE_CODE_MESSAGING_SOCKET -u CLAUDE_CODE_MESSAGING_TOKEN pnpm test
 ```
 
+### Working with several agents
+
+If you use agents on this repository, coordinate them with `oab` itself: ask your session to use the `delegate-work` skill. One session writes, in its own branch or worktree; a different one reviews, and runs the checks above. Notes on why: [`docs/specs/2026-12-29-a2a-patrones.md`](docs/specs/2026-12-29-a2a-patrones.md) (Spanish).
+
 ### Writing tests
 
 - Vitest. Only `src/**/*.test.ts` is collected — the compiled copies in `dist/` are excluded on purpose.
