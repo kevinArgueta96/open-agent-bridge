@@ -70,6 +70,9 @@ pnpm run build
 Output:
 
 - TypeScript compiled to `dist/`
+- the CLI and the MCP adapter bundled in `dist/cli/index.js` and `dist/cli/chunks/`
+
+Find shipped files from `packageRoot` (`src/package-root.ts`), never from `import.meta.url`: bundling moves modules to another folder. Node keeps the compiled code in `~/.cache/open-agent-bridge/compile`; deleting it is safe.
 
 ### Dashboard
 

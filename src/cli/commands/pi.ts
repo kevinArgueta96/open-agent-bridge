@@ -4,16 +4,13 @@
 // directly, so installing is just a copy.
 import { copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join, resolve } from "node:path";
 import type { Command } from "commander";
 import chalk from "chalk";
+import { packageRoot } from "../../package-root.js";
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-
-/** The extension source, next to this command in both dist/ and src/ trees. */
 function extensionSource(): string {
-  const file = resolve(__dirname, "../../client/pi-extension/agent-bridge.ts");
+  const file = join(packageRoot, "dist/client/pi-extension/agent-bridge.ts");
   if (!existsSync(file)) throw new Error(`pi extension not found at ${file} — run \`pnpm build\` first`);
   return file;
 }

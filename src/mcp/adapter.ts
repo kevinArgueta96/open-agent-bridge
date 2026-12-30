@@ -43,7 +43,8 @@ import { readAgyConversation, sendUserCascadeMessage } from "../client/antigravi
 /** Clients whose in-process component (plugin / extension) opens a host inbox socket. */
 const HOST_INBOX_CLIENTS = new Set(["opencode", "pi"]);
 import { selectConversationsToClear } from "./clear-scope.js";
-import { RegistryServer } from "../registry/server.js";
+import { delegationGuide } from "./delegation-guide.js";
+import type { RegistryServer } from "../registry/server.js";
 import type { RegistryEntry, AgentMessage, ChannelMessage, AgentRegistration } from "../types/messages.js";
 import { bridgeFor, pairedBridgeIds, sameMachine } from "../types/messages.js";
 import { defaultRegistryUrl, isLoopbackUrl, localHostName, machineIdSuffix } from "../client/remote-config.js";
@@ -208,6 +209,7 @@ type AgentBridgeGuideTopic =
   | "reply"
   | "acks"
   | "troubleshooting"
+  | "delegation"
   | "all";
 
 function buildAgentBridgeGuide(topic: AgentBridgeGuideTopic): string {
@@ -223,6 +225,8 @@ function buildAgentBridgeGuide(topic: AgentBridgeGuideTopic): string {
       "- `message_client_session(...)`: proactively send a message to another client session.",
       "- `channel_inbox(pendingOnly=true)`: inspect inbound pending conversations and get `replyWith` values.",
       "- `reply(...)`: respond to an inbound pending message using `replyWith` verbatim.",
+      "",
+      "To hand work to other sessions (executor, reviewer, researcher, handoff), read `agent_bridge_guide(topic=\"delegation\")` first.",
       "",
       "Every client receives a message as a new turn in its live session: Claude Code (≥ 2.1.224) through its inbox socket, Codex (≥ 0.162) through its app-server daemon, OpenCode 2 and pi through their plugin / extension, and `agy` through its language server once the session is attached. The receiver answers with `reply`. A Codex session started with `oab codex start` also registers a bridge daemon; routing then auto-redirects its inner client to the bridge. OpenCode sessions auto-create channels with all visible peers on startup.",
     ].join("\n"),
@@ -300,6 +304,7 @@ function buildAgentBridgeGuide(topic: AgentBridgeGuideTopic): string {
       "- `channel_inbox(pendingOnly=true)` is empty: message was fire-and-forget, already answered, expired/failed, or not addressed to this session.",
       "- Agent answers when it should not: pass `expectsResponse=false` explicitly and phrase the message as FYI/no-response.",
     ].join("\n"),
+    delegation: delegationGuide,
   };
 
   if (topic === "all") {
@@ -385,8 +390,7 @@ export class McpAgentBridge {
   private codexDeliveries: Promise<boolean> = Promise.resolve(true);
   private pendingPreInitMessages: ChannelMessage[] = [];
   private syncInFlight = false;
-  /** AgentIds of bridge daemons (`client-codex-bridge-*`) that share
-   *  this MCP client's project path. A Codex session registers two entries
+  /** AgentId of this session's own bridge daemon (`client-codex-bridge-*`), if any. A Codex session registers two entries
    *  — the bridge and the inner MCP client — and the auto-redirect rewrites
    *  outbound `toAgentId` to the bridge. The inner client must still recognize
    *  those rewritten messages as locally addressable so they surface in
@@ -433,7 +437,7 @@ export class McpAgentBridge {
         instructions:
           "open-agent-bridge — multi-agent communication hub.\n\n" +
           "Tools:\n" +
-          "  • agent_bridge_guide(topic='all') — usage guide for setup, sending, replies, ACK states, and troubleshooting.\n" +
+          "  • agent_bridge_guide(topic='all') — usage guide for setup, sending, replies, ACK states, and troubleshooting; topic='delegation' has the templates to hand work to other sessions.\n" +
           "  • list_agents(includeClients=true) — discover peers; client-session rows include a peer-type label " +
           "such as `[Claude Code]`, `[Codex inner]`, `[OpenCode]`, `[pi]`, or `[Antigravity inner]`.\n" +
           "  • message_client_session(clientId | project, message) — message a peer (one thread per pair of agents). " +
@@ -822,27 +826,17 @@ export class McpAgentBridge {
     }
   }
 
-  /** Repopulate `siblingBridgeAgentIds` with the bridge daemon entries that
-   *  share the given project path. Idempotent and best-effort: failure to reach
-   *  the registry leaves the previous snapshot in place.
-   *
-   *  Caller passes `projectPath` explicitly so this method does not depend on
-   *  any mutable state in `this.options` — keeps the data flow explicit. */
-  private async refreshSiblingBridgeAgentIds(projectPath: string): Promise<void> {
+  /** Find the bridge daemon that takes this session's messages. Another
+   *  program's bridge on the same project is another agent: counting it made
+   *  OpenCode answer, and act on, requests addressed to Codex. Failure to reach
+   *  the registry leaves the previous snapshot in place. */
+  private async refreshSiblingBridgeAgentIds(): Promise<void> {
     try {
       const all = await this.registry.listAgents();
-      const next = new Set<string>();
-      for (const e of all) {
-        if (e.entryType !== "client") continue;
-        if (e.projectPath !== projectPath) continue;
-        if (e.host && e.host !== localHostName()) continue; // same path, other machine
-        if (e.agentId === this.clientAgentId) continue; // exclude self
-        const cv = e.clientInfo?.clientVersion ?? "";
-        if (cv === "app-server-bridge" || cv === "acp-bridge" || cv === "opencode-plugin-bridge") {
-          next.add(e.agentId);
-        }
-      }
-      this.siblingBridgeAgentIds = next;
+      const me = all.find((e) => e.agentId === this.clientAgentId);
+      if (!me) return; // not registered yet: the next sync finds it
+      const bridge = bridgeFor(me, all);
+      this.siblingBridgeAgentIds = new Set(bridge ? [bridge.agentId] : []);
     } catch (err: unknown) {
       console.error(
         "[MCP] sibling bridge refresh failed:",
@@ -879,9 +873,7 @@ export class McpAgentBridge {
     try {
       // Refresh sibling bridge ids first so the acceptsChannelMessage filter
       // below recognizes auto-redirected messages targeting our sibling bridge.
-      // Uses the path that was registered with the registry (set in
-      // setupClientDetection after MCP roots resolution).
-      await this.refreshSiblingBridgeAgentIds(this.resolvedProjectPath);
+      await this.refreshSiblingBridgeAgentIds();
 
       const entries = await this.registry.listChannelConversations();
       const unsurfacedMessages: ChannelMessage[] = [];
@@ -980,6 +972,7 @@ export class McpAgentBridge {
 
       // Auto-start embedded registry
       console.error("[MCP] No registry found — starting embedded registry on :4999");
+      const { RegistryServer } = await import("../registry/server.js");
       this.embeddedRegistry = new RegistryServer();
       await this.embeddedRegistry.start();
     }
@@ -1223,12 +1216,13 @@ export class McpAgentBridge {
       {
         description:
           "Read the open-agent-bridge MCP usage guide. " +
-          "Use this when you need setup instructions, send/reply workflow, `expectsResponse` semantics, delivery ACK meanings, or troubleshooting.",
+          "Use this when you need setup instructions, send/reply workflow, `expectsResponse` semantics, delivery ACK meanings, or troubleshooting, " +
+          "and topic 'delegation' before splitting work between sessions or asking another one to do, review or research something.",
         inputSchema: {
           topic: z
-            .enum(["overview", "setup", "send", "reply", "acks", "troubleshooting", "all"])
+            .enum(["overview", "setup", "send", "reply", "acks", "troubleshooting", "delegation", "all"])
             .optional()
-            .describe("Guide section to return (default: all)."),
+            .describe("Guide section to return (default: all, which leaves delegation out)."),
         },
       },
       async ({ topic = "all" }) => ({

@@ -1,9 +1,6 @@
 // open-agent-bridge start [path] [--port N] [--mcp] [--registry]
 import type { Command } from "commander";
 import chalk from "chalk";
-import { AgentServer } from "../../agent/server.js";
-import { RegistryServer } from "../../registry/server.js";
-import { McpAgentBridge } from "../../mcp/adapter.js";
 import { defaultRegistryUrl } from "../../client/remote-config.js";
 
 export function registerStartCommand(program: Command): void {
@@ -17,6 +14,7 @@ export function registerStartCommand(program: Command): void {
     .option("--claude", "Enable Claude Code AI backend for intelligent agent skills")
     .action(async (projectPath: string | undefined, options) => {
       if (options.registry) {
+        const { RegistryServer } = await import("../../registry/server.js");
         const registry = new RegistryServer();
         await registry.start();
         console.log(chalk.green("✓") + " Registry started on http://localhost:4999");
@@ -28,11 +26,13 @@ export function registerStartCommand(program: Command): void {
       }
 
       if (options.mcp) {
+        const { McpAgentBridge } = await import("../../mcp/adapter.js");
         const bridge = new McpAgentBridge({ registryUrl: options.registryUrl });
         await bridge.start("stdio");
         return;
       }
 
+      const { AgentServer } = await import("../../agent/server.js");
       const agent = new AgentServer({
         port: options.port,
         projectPath: projectPath ?? process.cwd(),

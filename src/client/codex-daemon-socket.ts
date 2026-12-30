@@ -33,15 +33,17 @@ interface ThreadSummary {
   status?: { type?: string };
   /** Set only on subagent threads. */
   parentThreadId?: string | null;
+  /** Not saved to disk: Codex names each conversation in one, hidden from the user. */
+  ephemeral?: boolean;
   source?: unknown;
   /** Seconds since epoch; what the daemon orders threads by. */
   recencyAt?: number | null;
   updatedAt?: number;
 }
 
-/** A thread Codex spawned for itself (subagent, review, compaction): nobody is looking at it. */
-function isSubagentThread(thread: ThreadSummary): boolean {
-  return Boolean(thread.parentThreadId) || (typeof thread.source === "object" && thread.source !== null && "subAgent" in thread.source);
+/** A thread Codex spawned for itself (subagent, review, compaction, title): nobody is looking at it. */
+function isInternalThread(thread: ThreadSummary): boolean {
+  return Boolean(thread.parentThreadId) || Boolean(thread.ephemeral) || (typeof thread.source === "object" && thread.source !== null && "subAgent" in thread.source);
 }
 
 const recency = (thread: ThreadSummary) => thread.recencyAt ?? thread.updatedAt ?? 0;
@@ -192,7 +194,7 @@ export function deliverViaCodexDaemon(content: string, options: CodexDaemonOptio
         for (const id of loaded) {
           const read = (await call("thread/read", { threadId: id })).result;
           const thread = (read?.thread ?? read) as ThreadSummary | undefined;
-          if (thread?.cwd === options.cwd && !isSubagentThread(thread)) candidates.push({ ...thread, id });
+          if (thread?.cwd === options.cwd && !isInternalThread(thread)) candidates.push({ ...thread, id });
         }
         // The daemon keeps threads loaded after their TUI closes, so the cwd alone
         // is ambiguous: the live one is the thread the user last worked in. A

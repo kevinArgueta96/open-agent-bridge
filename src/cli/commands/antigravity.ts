@@ -1,8 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { basename, join, resolve } from "node:path";
 import type { Command } from "commander";
 import chalk from "chalk";
 import { appendOriginalRequest } from "../../client/antigravity-agents-file.js";
@@ -15,9 +14,8 @@ import { AntigravityLsBridgeService } from "../../client/antigravity-ls-bridge-s
 import { lsTargetFromEnv, readAgyConversation, writeAgyConversation } from "../../client/antigravity-ls-client.js";
 import { RegistryClient } from "../../client/registry-client.js";
 import { defaultRegistryUrl } from "../../client/remote-config.js";
+import { packageRoot } from "../../package-root.js";
 import { fail } from "../lib/errors.js";
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
 
 /** Read all of stdin (hook event payload). Resolves "" if nothing is piped. */
 async function readStdin(): Promise<string> {
@@ -116,7 +114,7 @@ export function registerAntigravityCommand(program: Command): void {
     .command("install-plugin")
     .description("Install the open-agent-bridge plugin into agy: MCP server, hooks for live delivery, and the skill")
     .action(() => {
-      const pluginDir = resolve(__dirname, "../../../plugins/open-agent-bridge");
+      const pluginDir = join(packageRoot, "plugins/open-agent-bridge");
       if (!existsSync(join(pluginDir, "plugin.json"))) {
         console.error(chalk.red("✗") + ` Plugin not found at ${pluginDir}`);
         process.exit(1);

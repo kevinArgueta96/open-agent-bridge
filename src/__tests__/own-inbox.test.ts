@@ -9,6 +9,9 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { RegistryClient } from "../client/registry-client.js";
+import { localHostName } from "../client/remote-config.js";
+import { inferExpectsResponse } from "../mcp/adapter.js";
+import { delegationTemplates } from "../mcp/delegation-guide.js";
 import { RegistryServer } from "../registry/server.js";
 import type { RegistryEntry } from "../types/messages.js";
 
@@ -20,8 +23,8 @@ let alice: Client;
 let bob: Client;
 let aliceId: string;
 
-async function session(name: string): Promise<Client> {
-  const client = new Client({ name: "claude-code", version: "2.0.0" });
+async function session(name: string, program = "claude-code"): Promise<Client> {
+  const client = new Client({ name: program, version: "2.0.0" });
   await client.connect(
     new StdioClientTransport({
       command: process.execPath,
@@ -72,6 +75,20 @@ afterAll(async () => {
   rmSync(home, { recursive: true, force: true });
 });
 
+describe("the delegation guide", () => {
+  it("is a topic of its own, with templates that ask for an answer", async () => {
+    const guide = await call(alice, "agent_bridge_guide", { topic: "delegation" });
+    for (const template of Object.values(delegationTemplates)) {
+      expect(guide).toContain(template);
+      // Sent without `expectsResponse`, a template must not read as a notice.
+      expect(inferExpectsResponse(template)).toBe(true);
+    }
+    const all = await call(alice, "agent_bridge_guide", {});
+    expect(all).toContain('topic="delegation"');
+    expect(all).not.toContain("ROLE: executor");
+  });
+});
+
 describe("channel_inbox and channel_clear", () => {
   it("offer a pending request only to the session it is addressed to", async () => {
     await send("c-pending");
@@ -92,4 +109,34 @@ describe("channel_inbox and channel_clear", () => {
     expect(await call(alice, "channel_inbox", { pendingOnly: false })).toContain("c-info");
     expect(await call(alice, "channel_clear", { scope: "all" })).toContain("Cleared 1 ");
   });
+});
+
+// Last: a new OpenCode greets every session, which would add threads to the tests above.
+describe("a Codex bridge next to other programs", () => {
+  it("shares its messages with the Codex session of the project only", async () => {
+    const reg = new RegistryClient(url);
+    const bridge = "client-codex-bridge-shared";
+    const registered = await fetch(`${url}/agents`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+      agentId: bridge, agentName: "shared", projectPath: join(home, "shared"), url: "", skills: [], registeredAt: Date.now(),
+      entryType: "client", host: localHostName(), clientInfo: { clientName: "codex", clientVersion: "app-server-bridge" },
+      }),
+    });
+    expect(registered.ok).toBe(true);
+    // Sent first: the sessions pick it up on the sync that also finds the bridge.
+    await send("for-codex", { toAgentId: bridge });
+    const programs = ["codex-mcp-client", "opencode", "pi", "antigravity"];
+    const sessions = await Promise.all(programs.map((program) => session("shared", program)));
+    try {
+      const inbox = (i: number) => call(sessions[i], "channel_inbox", { pendingOnly: true });
+      await vi.waitUntil(async () => (await inbox(0)).includes("for-codex"), { timeout: 10_000, interval: 100 });
+      for (const i of [1, 2, 3]) expect(await inbox(i), programs[i]).not.toContain("for-codex");
+      const { acknowledgements } = (await reg.getChannelConversation("for-codex"))!;
+      expect(acknowledgements.filter((a) => /opencode|-pi-|antigravity/.test(a.actorId ?? ""))).toEqual([]);
+    } finally {
+      await Promise.all(sessions.map((s) => s.close()));
+    }
+  }, 20_000);
 });

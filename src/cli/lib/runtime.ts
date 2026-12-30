@@ -8,11 +8,9 @@ import { spawn, execFileSync } from "node:child_process";
 import { openSync, existsSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { RegistryClient } from "../../client/registry-client.js";
 import { defaultRegistryUrl, isLoopbackUrl } from "../../client/remote-config.js";
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
+import { packageRoot } from "../../package-root.js";
 
 export const DEFAULT_REGISTRY_PORT = 4999;
 export const DEFAULT_REGISTRY_URL = `http://localhost:${DEFAULT_REGISTRY_PORT}`;
@@ -25,11 +23,10 @@ export function defaultRegistryPort(env: NodeJS.ProcessEnv = process.env): numbe
 }
 
 /** Absolute path to the compiled CLI entry (dist/cli/index.js).
- *  Resolved from THIS module's location — never `process.argv[1]`, which points
+ *  Resolved from this package's location — never `process.argv[1]`, which points
  *  at the global bin shim when installed via `npm i -g` / `pnpm link`. */
 export function resolveCliEntry(): string {
-  // dist/cli/lib/runtime.js → ../index.js  ⇒  dist/cli/index.js
-  return resolve(__dirname, "../index.js");
+  return join(packageRoot, "dist/cli/index.js");
 }
 
 /** Runtime state directory (PID file, SQLite, session markers). Relative to the

@@ -45,20 +45,23 @@ export function taskText(task: Task): string {
   return parts.map((p) => (p.type === "text" ? p.text : p.type === "data" ? JSON.stringify(p.data, null, 2) : "")).filter(Boolean).join("\n");
 }
 
+/** How long the registry may be unreachable before the wait gives up. */
+const REGISTRY_GRACE_MS = 10_000;
+
 /** Poll until the session answers. Returns the last state seen if time runs out. */
-export async function waitForReply(registry: RegistryClient, agentId: string, sent: Task, timeoutMs: number, pollMs = 1_000): Promise<Task> {
+export async function waitForReply(registry: RegistryClient, agentId: string, sent: Task, timeoutMs: number, pollMs = 200): Promise<Task> {
   const deadline = Date.now() + timeoutMs;
   let task = sent;
-  let misses = 0;
+  let lastSeen = Date.now();
   while (task.status.state !== "completed" && task.status.state !== "failed" && Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, Math.min(pollMs, Math.max(0, deadline - Date.now()))));
     try {
       task = await registry.getSessionTask(agentId, sent.id);
-      misses = 0;
+      lastSeen = Date.now();
     } catch (err) {
       // The message is stored: a registry restarting must not lose the answer.
       const passing = err instanceof RegistryError && (err.kind === "down" || err.kind === "timeout");
-      if (!passing || ++misses >= 5) throw err;
+      if (!passing || Date.now() - lastSeen > REGISTRY_GRACE_MS) throw err;
     }
   }
   return task;

@@ -1,12 +1,10 @@
 import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { homedir } from "node:os";
-import { fileURLToPath } from "node:url";
 import type { Command } from "commander";
 import chalk from "chalk";
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
+import { packageRoot } from "../../package-root.js";
 
 /** Installed OpenCode's major version; 2 when it cannot be told (the current one). */
 function openCodeMajor(): number {
@@ -17,16 +15,10 @@ function openCodeMajor(): number {
   }
 }
 
-/** Resolve the directory where the plugin source files live. Works for both
- *  the compiled dist/ tree and the raw src/ tree (ts-node / bun). */
+/** The directory the build copies the plugin source files to. */
 function resolvePluginSourceDir(): string {
-  // dist/cli/commands/ → ../../client/opencode-plugin/
-  const fromDist = resolve(__dirname, "../../client/opencode-plugin");
-  if (existsSync(join(fromDist, "agent-bridge.ts"))) return fromDist;
-
-  // src/cli/commands/ → ../../client/opencode-plugin/
-  const fromSrc = resolve(__dirname, "../../client/opencode-plugin");
-  if (existsSync(join(fromSrc, "agent-bridge.ts"))) return fromSrc;
+  const dir = join(packageRoot, "dist/client/opencode-plugin");
+  if (existsSync(join(dir, "agent-bridge.ts"))) return dir;
 
   throw new Error(
     "Could not locate opencode-plugin source directory. " +

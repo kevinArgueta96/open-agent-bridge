@@ -33,7 +33,7 @@ pnpm build
 ```
 
 - `pnpm dev -- <command>` runs the CLI straight from `src/` (for example `pnpm dev -- list`).
-- `bash bin/install.sh` builds everything and puts your local `oab` / `open-agent-bridge` on the PATH, so real agent sessions use your build. Restart those sessions after rebuilding: each one keeps the adapter code it started with. The OpenCode plugin and the pi extension are copies — rerun `oab opencode install-plugin` / `oab pi install-extension` after changing them (OpenCode 2 reloads its plugin when the file changes).
+- `bash bin/install.sh` builds everything and puts your local `oab` / `open-agent-bridge` on the PATH, so real agent sessions use your build. Restart those sessions after rebuilding: each one keeps the adapter code it started with. OpenCode 2 keeps it in a background service, so closing its window is not enough: run `opencode service restart`. The OpenCode plugin and the pi extension are copies — rerun `oab opencode install-plugin` / `oab pi install-extension` after changing them (OpenCode 2 reloads its plugin when the file changes).
 - `pnpm-workspace.yaml` sets `minimumReleaseAge: 1440`, so pnpm will not install a dependency version published less than 24 hours ago. That is intentional.
 - The dashboard is a separate Vue app: `pnpm build:dashboard`, or `pnpm build:all` for everything.
 
@@ -54,6 +54,10 @@ pnpm biome check src/ --diagnostic-level=error
 ```bash
 env -u CLAUDE_CODE_MESSAGING_SOCKET -u CLAUDE_CODE_MESSAGING_TOKEN pnpm test
 ```
+
+### Working with several agents
+
+If you use agents on this repository, coordinate them with `oab` itself: ask your session to use the `delegate-work` skill. One session writes, in its own branch or worktree; a different one reviews, and runs the checks above. Notes on why: [`docs/specs/2026-12-29-a2a-patrones.md`](docs/specs/2026-12-29-a2a-patrones.md) (Spanish).
 
 ### Writing tests
 
