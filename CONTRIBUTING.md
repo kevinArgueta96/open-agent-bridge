@@ -33,7 +33,7 @@ pnpm build
 ```
 
 - `pnpm dev -- <command>` runs the CLI straight from `src/` (for example `pnpm dev -- list`).
-- `bash bin/install.sh` builds everything and puts your local `oab` / `open-agent-bridge` on the PATH, so real agent sessions use your build. Restart those sessions after rebuilding: each one keeps the adapter code it started with. The OpenCode plugin and the pi extension are copies — rerun `oab opencode install-plugin` / `oab pi install-extension` after changing them (OpenCode 2 reloads its plugin when the file changes).
+- `bash bin/install.sh` builds everything and puts your local `oab` / `open-agent-bridge` on the PATH, so real agent sessions use your build. Restart those sessions after rebuilding: each one keeps the adapter code it started with. OpenCode 2 keeps it in a background service, so closing its window is not enough: run `opencode service restart`. The OpenCode plugin and the pi extension are copies — rerun `oab opencode install-plugin` / `oab pi install-extension` after changing them (OpenCode 2 reloads its plugin when the file changes).
 - `pnpm-workspace.yaml` sets `minimumReleaseAge: 1440`, so pnpm will not install a dependency version published less than 24 hours ago. That is intentional.
 - The dashboard is a separate Vue app: `pnpm build:dashboard`, or `pnpm build:all` for everything.
 

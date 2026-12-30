@@ -390,8 +390,7 @@ export class McpAgentBridge {
   private codexDeliveries: Promise<boolean> = Promise.resolve(true);
   private pendingPreInitMessages: ChannelMessage[] = [];
   private syncInFlight = false;
-  /** AgentIds of bridge daemons (`client-codex-bridge-*`) that share
-   *  this MCP client's project path. A Codex session registers two entries
+  /** AgentId of this session's own bridge daemon (`client-codex-bridge-*`), if any. A Codex session registers two entries
    *  — the bridge and the inner MCP client — and the auto-redirect rewrites
    *  outbound `toAgentId` to the bridge. The inner client must still recognize
    *  those rewritten messages as locally addressable so they surface in
@@ -827,27 +826,17 @@ export class McpAgentBridge {
     }
   }
 
-  /** Repopulate `siblingBridgeAgentIds` with the bridge daemon entries that
-   *  share the given project path. Idempotent and best-effort: failure to reach
-   *  the registry leaves the previous snapshot in place.
-   *
-   *  Caller passes `projectPath` explicitly so this method does not depend on
-   *  any mutable state in `this.options` — keeps the data flow explicit. */
-  private async refreshSiblingBridgeAgentIds(projectPath: string): Promise<void> {
+  /** Find the bridge daemon that takes this session's messages. Another
+   *  program's bridge on the same project is another agent: counting it made
+   *  OpenCode answer, and act on, requests addressed to Codex. Failure to reach
+   *  the registry leaves the previous snapshot in place. */
+  private async refreshSiblingBridgeAgentIds(): Promise<void> {
     try {
       const all = await this.registry.listAgents();
-      const next = new Set<string>();
-      for (const e of all) {
-        if (e.entryType !== "client") continue;
-        if (e.projectPath !== projectPath) continue;
-        if (e.host && e.host !== localHostName()) continue; // same path, other machine
-        if (e.agentId === this.clientAgentId) continue; // exclude self
-        const cv = e.clientInfo?.clientVersion ?? "";
-        if (cv === "app-server-bridge" || cv === "acp-bridge" || cv === "opencode-plugin-bridge") {
-          next.add(e.agentId);
-        }
-      }
-      this.siblingBridgeAgentIds = next;
+      const me = all.find((e) => e.agentId === this.clientAgentId);
+      if (!me) return; // not registered yet: the next sync finds it
+      const bridge = bridgeFor(me, all);
+      this.siblingBridgeAgentIds = new Set(bridge ? [bridge.agentId] : []);
     } catch (err: unknown) {
       console.error(
         "[MCP] sibling bridge refresh failed:",
@@ -884,9 +873,7 @@ export class McpAgentBridge {
     try {
       // Refresh sibling bridge ids first so the acceptsChannelMessage filter
       // below recognizes auto-redirected messages targeting our sibling bridge.
-      // Uses the path that was registered with the registry (set in
-      // setupClientDetection after MCP roots resolution).
-      await this.refreshSiblingBridgeAgentIds(this.resolvedProjectPath);
+      await this.refreshSiblingBridgeAgentIds();
 
       const entries = await this.registry.listChannelConversations();
       const unsurfacedMessages: ChannelMessage[] = [];

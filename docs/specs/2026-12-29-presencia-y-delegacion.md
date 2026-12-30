@@ -28,7 +28,9 @@ Una rama desde `main` y un PR por etapa. Cada una sirve sola, y se puede parar d
 
 **Prueba de coordinación, antes de las etapas 2 y 3.** Con lo que hay hoy, una sesión coordina por `oab ask` a otras dos: una ejecuta una tarea pequeña y real, y la otra la revisa, con las plantillas de [a2a-patrones](2026-12-29-a2a-patrones.md). Se anota qué faltó. Si contradice algo de las etapas 2 a 4, se corrige este spec antes de programarlas.
 
-**Primer resultado (2026-12-29):** tres Claude Code reales, en un proyecto de prueba con un error de una línea. Coordinar, arreglar, comprobar y revisar tomó unos 40 s y 0,34 USD, sin tropiezos en los mensajes. A quien revisaba se le negaron 3 comandos por permisos: conviene decirle en el pedido cuáles puede usar. Falta repetirla con una tarea real, con Codex u OpenCode y con sesiones que una persona esté usando.
+**Primer resultado (2026-12-29):** tres Claude Code reales, en un proyecto de prueba con un error de una línea. Coordinar, arreglar, comprobar y revisar tomó unos 40 s y 0,34 USD, sin tropiezos en los mensajes. A quien revisaba se le negaron 3 comandos por permisos: conviene decirle en el pedido cuáles puede usar. Falta repetirla con una tarea real y con sesiones que una persona esté usando.
+
+**Con tres programas (Claude coordina, OpenCode arregla, Codex revisa):** unos 48 s. La primera vuelta mostró que OpenCode recibía y ejecutaba lo dirigido al bridge de Codex de la misma carpeta; quedó corregido y la segunda salió bien. Un Codex abierto con `oab codex start` solo lee, y donde su sandbox no funciona necesita el diff pegado en el mensaje.
 
 ---
 
