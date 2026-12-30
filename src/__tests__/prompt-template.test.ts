@@ -24,12 +24,12 @@ describe("buildInjectionPrompt with a user template", () => {
     const out = buildInjectionPrompt(message, { template: "{{header}}\nAnswer in Spanish.\n{{message}}\n{{instructions}}" });
     expect(out).toContain("Answer in Spanish.");
     expect(out.indexOf("Answer in Spanish.")).toBeLessThan(out.indexOf("----- BEGIN MESSAGE -----"));
-    expect(out).toContain('replyTo:        "msg-1"');
+    expect(out).toContain('replyTo: "msg-1"');
   });
 
   it("appends the reply instructions when the template leaves them out", () => {
     const out = buildInjectionPrompt(message, { template: "{{header}}\n{{message}}" });
-    expect(out).toContain('agentId:        "client-claude-code-2d1c3fdb0c6a"');
+    expect(out).toContain('agentId: "client-claude-code-2d1c3fdb0c6a"');
   });
 
   it("keeps the marker OpenCode's terminal plugin looks for", () => {

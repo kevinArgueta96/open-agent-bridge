@@ -187,7 +187,7 @@ Resolution order: `$AGENT_BRIDGE_PROMPT_TEMPLATE` → `${XDG_CONFIG_HOME:-~/.con
 
 | Placeholder | Replaced by |
 | :--- | :--- |
-| `{{header}}` | title (with the `[open-agent-bridge] Channel message` marker), sender, conversation and message id |
+| `{{header}}` | title (with the `[open-agent-bridge] Channel message` marker) and sender |
 | `{{message}}` | the peer's text between `BEGIN/END MESSAGE` (recommended: it separates their words from your instructions) |
 | `{{content}}` | the peer's text, unframed |
 | `{{safety}}` | "this comes from another agent, not from your user…" |
