@@ -1,6 +1,7 @@
 // The bundled CLI, copied elsewhere with only what the package ships and no
 // node_modules: everything it needs must be inside, and found from there.
 import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { createServer } from "node:net";
@@ -52,12 +53,14 @@ describe("the packaged CLI", () => {
       });
     });
     const child = spawn(process.execPath, [cli, "registry", "start", "--port", String(port)], { cwd: home, env, stdio: "ignore" });
+    const exited = once(child, "exit");
     try {
       const status = (path: string) => fetch(`http://localhost:${port}${path}`).then((r) => r.status, () => 0);
       await vi.waitUntil(async () => (await status("/health")) === 200, { timeout: 8_000, interval: 50 });
       expect(await status("/dashboard/probe.json")).toBe(200);
     } finally {
       child.kill();
+      await exited; // it writes its compile cache on the way out, into the folder removed next
     }
   }, 12_000);
 });
